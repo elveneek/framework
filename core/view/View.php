@@ -6,8 +6,11 @@ class View {
 	public static $routesPaths = [];
 	public static $pathsCache = [];
 	
-	const LAYOUT_TEMPLATE = '|#LAYOUT\s+([\\a-zA-Z0-9_-]+\.e?html)|';
-	const LAYOUT_TEMPLATE_WITH_NEWLINE = '|#LAYOUT\s+([\\a-zA-Z0-9_-]+\.e?html)\r?[\n]?|';
+	//const LAYOUT_TEMPLATE = '|#LAYOUT\s+([\/\.\\a-zA-Z0-9_-]+)|';
+	//const LAYOUT_TEMPLATE_WITH_NEWLINE = '|#LAYOUT\s+([\/\.\\a-zA-Z0-9_-]+)\r?[\n]?|';
+
+	const LAYOUT_TEMPLATE = '|#LAYOUT\s+([\\a-zA-Z0-9_-]+).e?html|';
+	const LAYOUT_TEMPLATE_WITH_NEWLINE = '|#LAYOUT\s+([\\a-zA-Z0-9_-]+.e?html)\r?[\n]?|';
 	
 	public static $template_patterns = [];
 	public static $template_replacements = [];
@@ -95,14 +98,23 @@ class View {
 				return static::$currentTemplatesRoot . $file;
 			}
 		}else{
-			if($relativePath === null){
-				$trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 3);
-				$callerDir = dirname($trace[1]['file']);
-				$fullPath = View::getAbsolutePath($callerDir. '/' . $file);
+			if($file[0]==='.'){
+				if($relativePath === null){
+					$trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 3);
+					$callerDir = dirname($trace[1]['file']);
+					$fullPath = View::getAbsolutePath($callerDir. '/' . $file);
+				}else{
+					$fullPath = View::getAbsolutePath($relativePath. '/' . $file);
+				}
 			}else{
-				$fullPath = View::getAbsolutePath($relativePath. '/' . $file);
+				if($relativePath === null){
+					$trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 3);
+					$callerDir = dirname($trace[1]['file']);
+					$fullPath =  $callerDir. '/' . $file;
+				}else{
+					$fullPath =  $relativePath. '/' . $file;
+				}
 			}
-			
 			if(DIRECTORY_SEPARATOR !== '/'){
 				$fullPath=str_replace( DIRECTORY_SEPARATOR, '/', $fullPath);
 			}
@@ -121,6 +133,9 @@ class View {
  
 	
 	public static function render($template, $params=[], string  $relativePath = null){
+		if(substr($template, -5) !== '.html'){
+			$template = $template . '.html';
+		}
 		$result_template = View::getTemplateByFile($template, $relativePath);
 		if($template===false){
 			throw new Exception("Имя шаблона не может быть пустым");
@@ -129,6 +144,9 @@ class View {
 	}
 
     public static function partial($template, $params=[], string  $relativePath = null){
+		if(substr($template, -5) !== '.html'){
+			$template = $template . '.html';
+		}
 		$result_template = View::getTemplateByFile($template, $relativePath);
 		if($template===false){
 			throw new Exception("Имя шаблона не может быть пустым");
@@ -138,6 +156,9 @@ class View {
 
 		
 	static function renderEHTML($template, $method, $params=[], string  $relativePath = null){
+		if(substr($template, -6) !== '.ehtml'){
+			$template = $template . '.ehtml';
+		}
 		$result_template = View::getTemplateByFile($template, $relativePath);
 		return View::compileAndRunTemplate($result_template, false, $method, $params);
 	}
@@ -156,6 +177,11 @@ class View {
 		preg_match_all(static::LAYOUT_TEMPLATE,$result_template_contents, $matches);
 		if(isset($matches[1][0])){
 			$layout = $matches[1][0];
+
+			if(substr($layout, -5) !== '.html'){
+				$layout = $layout . '.html';
+			}
+
 			//На данный момент мы знаем, что к файлу надо прицепить начало и конец другого файла, который описан в layout;
 			$parts = static::getLayoutRecursive($layout, $relativePath);
 			//типа получили
@@ -247,6 +273,11 @@ class View {
 			preg_match_all(static::LAYOUT_TEMPLATE, $templateString, $matches);
 			if(isset($matches[1][0])){
 				$currentLayout = $matches[1][0];
+
+				if(substr($currentLayout, -5) !== '.html'){
+					$currentLayout = $currentLayout . '.html';
+				}
+
 			}else{
 				$currentLayout = '/main.html';
 			}
