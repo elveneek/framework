@@ -46,6 +46,7 @@ final class AdminSave
         } catch (InvalidRecords $error) {
             return self::json(422, ['success' => false, 'errors' => $error->errors]);
         } catch (Throwable $error) {
+            Inspector::report($error);
             error_log('AdminSave: ' . $error::class . ' (' . $error->getCode() . ')');
             return self::failure(500, 'Не удалось сохранить данные.');
         }
@@ -94,6 +95,7 @@ final class AdminSave
             $row->delete();
             return self::json(200, ['success' => true]);
         } catch (Throwable $error) {
+            Inspector::report($error);
             $cause = $error instanceof QueryException ? $error->getPrevious() : $error;
             if ($cause instanceof PDOException && str_starts_with((string) $cause->getCode(), '23')) {
                 return self::failure(409, 'Удаление запрещено ограничением целостности в базе данных.');

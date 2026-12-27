@@ -1,6 +1,7 @@
 <?php
 
 use Elveneek\AdminPages;
+use Elveneek\AdminInspector;
 use Elveneek\AdminSave;
 use Elveneek\ListQuery;
 use Nyholm\Psr7\Response;
@@ -27,7 +28,7 @@ $app->post('/admin/login', static function ($request) {
     $login = $data['login'] ?? '';
     $password = $data['password'] ?? '';
     $next = $data['next'] ?? '';
-    if (!is_string($next) || !preg_match('~^/admin/\w+/(?:list|edit(?:/\w+)?)(?:\?[^\x00-\x20\\\\]*)?$~D', $next)) {
+    if (!is_string($next) || !preg_match('~^/admin/(?:logs/live|\w+/(?:list|edit(?:/\w+)?))(?:\?[^\x00-\x20\\\\]*)?$~D', $next)) {
         $next = '/admin';
     }
     if (!is_string($login) || !is_string($password) || !d()->adminAuth->checkUserPassword($login, $password)) {
@@ -39,6 +40,9 @@ $app->post('/admin/login', static function ($request) {
     return new Response(303, ['Location' => $next]);
 });
 
+$app->get('/admin/logs/live', AdminInspector::page(...));
+$app->post('/admin/logs/token', AdminInspector::token(...));
+$app->post('/admin/logs/probe', AdminInspector::probe(...));
 $app->get('/admin/:name/list', AdminPages::index(...));
 $app->get('/admin/:tablename/edit/:id', AdminPages::edit(...));
 $app->get('/admin/:tablename/edit', static fn ($tablename, $request) => AdminPages::edit($tablename, 'add', $request));

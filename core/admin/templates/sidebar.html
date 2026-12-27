@@ -1,9 +1,13 @@
-<?php $sections = ['content' => 'Контент', 'settings' => 'Настройки', 'developer' => 'Разработчик', 'logs' => 'Логи']; ?>
+<?php
+$sections = ['content' => 'Контент', 'settings' => 'Настройки'];
+if (!empty($developer)) $sections += ['developer' => 'Разработчик', 'logs' => 'Логи'];
+$active = !empty($live) && !empty($developer) ? 'logs' : 'content';
+?>
 <aside class="left_part" aria-label="Навигация по админке">
     <nav class="icons_menu" aria-label="Разделы">
         <?php foreach ($sections as $section => $label): ?>
             <button type="button" class="admin_menu_icon" aria-controls="panel-{$section|h}"
-                    aria-pressed="<?= $section === 'content' ? 'true' : 'false' ?>">
+                    aria-pressed="<?= $section === $active ? 'true' : 'false' ?>">
                 <img src="/vendor/elveneek/framework/assets/admin/icons/{$section|h}.svg" alt="">
                 <span>{$label|h}</span>
             </button>
@@ -19,7 +23,7 @@
         <button type="button" class="menu-tool menu-close" aria-label="Закрыть меню">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>
         </button>
-        <nav class="menu-panel" id="panel-content" aria-labelledby="menu-heading">
+        <nav class="menu-panel" id="panel-content" aria-labelledby="menu-heading"<?= $active === 'content' ? '' : ' hidden' ?>>
             <div class="menu-head">
                 <h2 id="menu-heading">Контент</h2>
                 <button type="button" class="menu-tool" id="menu-fold" aria-label="Развернуть все папки" title="Развернуть все папки">
@@ -39,9 +43,16 @@
             </div>
         </nav>
         <?php foreach (array_slice($sections, 1) as $section => $label): ?>
-            <nav class="menu-panel" id="panel-{$section|h}" aria-label="{$label|h}" hidden>
+            <nav class="menu-panel" id="panel-{$section|h}" aria-label="{$label|h}"<?= $section === $active ? '' : ' hidden' ?>>
                 <div class="menu-head"><h2>{$label|h}</h2></div>
-                <p class="menu-placeholder">Раздел пока пуст</p>
+                <?php if ($section === 'logs'): ?>
+                    <div class="menu-scroll menu-branch">
+                        <a href="/admin/logs/live"<?= $live ? ' aria-current="page"' : '' ?>>Прямой эфир</a>
+                        <a href="/admin/logs/live?window=1" target="_blank" rel="noopener noreferrer">В отдельном окне ↗</a>
+                    </div>
+                <?php else: ?>
+                    <p class="menu-placeholder">Раздел пока пуст</p>
+                <?php endif; ?>
             </nav>
         <?php endforeach; ?>
     </div>

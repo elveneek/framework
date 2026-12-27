@@ -13,6 +13,8 @@
 		<?php $adminNavigation ??= \Elveneek\AdminNavigation::forRequest($request ?? null); ?>
 		<?= View::partial(ELVENEEKROOT . 'core/admin/templates/sidebar.html', [
 			'navigation' => $adminNavigation,
+			'developer' => d()->adminAuth?->isDeveloper() ?? false,
+			'live' => isset($request) && $request->getUri()->getPath() === '/admin/logs/live',
 		]) ?>
 		
 		<div class="content_part">

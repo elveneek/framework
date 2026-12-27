@@ -15,6 +15,10 @@ final class AdminAccess
 
     public static function allows(string $table): bool
     {
+        // A content editor must not be able to read a developer SID or promote their own session.
+        if (strcasecmp($table, 'admin_sessions') === 0 && !(ElveneekCore::$instance->adminAuth ?? null)?->isDeveloper()) {
+            return false;
+        }
         $rules = ElveneekCore::$instance->adminTables ?? [];
         return self::validName($table) && ($rules[$table] ?? $rules['*'] ?? true);
     }

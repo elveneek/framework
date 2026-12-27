@@ -19,6 +19,7 @@ class ElveneekCore  implements RequestHandlerInterface, MiddlewareInterface {
 	public $currentRoute = false;
 	public $rpc = false;
 	public AdminAuth | null $adminAuth = null;
+	public ?\Elveneek\Centrifugo $inspector = null;
 	/** @var array<string, bool> Optional table restrictions for logged-in administrators. */
 	public array $adminTables = [];
 	/** @var array<string, bool|list<string>> Optional field selection for generated forms. */

@@ -351,6 +351,7 @@ it('loads a plugin override at boot and renders the admin form with its local as
     expect($app->dispachAll(new ServerRequest('GET', '/admin/products/edit/add'))->getStatusCode())->toBe(303);
     $app->adminAuth = new class extends AdminAuth {
         public function isGuest(): bool { return false; }
+        public function isDeveloper(): bool { return true; }
     };
     $builds = 0;
     AdminMenu::group(['Shop & News', 'Stock'], function () use (&$builds) {

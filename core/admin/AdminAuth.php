@@ -17,18 +17,19 @@ class AdminAuth {
 		$this->_login = '';
 	}
 
-	public function checkUserPassword($login, $password){
-		if(isset($_ENV['DEVELOPER_LOGIN']) && $_ENV['DEVELOPER_LOGIN']!==''){
-			$developerLogin = $_ENV['DEVELOPER_LOGIN'];
-		}else{
-			$developerLogin = 'developer';
-		}
+	private static function developerLogin(): string {
+		return ($_ENV['DEVELOPER_LOGIN'] ?? '') !== '' ? $_ENV['DEVELOPER_LOGIN'] : 'developer';
+	}
 
-		if($login===$developerLogin){
+	public function isDeveloper(): bool {
+		return !$this->isGuest() && $this->_login === self::developerLogin();
+	}
+
+	public function checkUserPassword($login, $password){
+		if($login===self::developerLogin()){
 			//PASSWORD_PEPPER не используется для методов md5 и plain.
 			if(!isset($_ENV['DEVELOPER_PASSWORD'])){
 				throw new Exception('Developer password is unknown. Please, check .env file for DEVELOPER_PASSWORD option.');
-				return false;
 			}
 			//Проверка на алгоритм.
 			$parts = explode(':', $_ENV['DEVELOPER_PASSWORD'], 2);
@@ -64,7 +65,7 @@ class AdminAuth {
 
 		$session_id =  ElveneekCore::$instance->session->id();
 		//Ищем существующую сессию
-		$session = Admin_session::where('sid = ?', $session_id)->limit(1)->order('');
+		$session = Admin_session::where('sid = ?', $session_id)->limit(1)->order('')->load();
 
 		if($session->isEmpty){
 			//Сессия не найдена
@@ -85,10 +86,13 @@ class AdminAuth {
 
 	public function logout(){
 		if (!$this->isGuest()) {
-			$session = Admin_session::where('sid', d()->session->id())->first();
+			$session = Admin_session::where('sid', d()->session->id())->limit(1)->order('')->load()->first();
 			if ($session) {
 				$session->is_active = 0;
 				$session->save();
+				if ($this->isDeveloper()) {
+					d()->inspector?->disconnect(d()->session->id());
+				}
 			}
 		}
 		$this->clear();
@@ -117,8 +121,9 @@ class AdminAuth {
 			return;
 		}
 
-		//Запрос в базу данных
-		$session = Admin_session::where('sid = ?', ElveneekCore::$instance->session->id())->limit(1)->order('')->select('is_active, login');
+		// Дочитываем одну запись, чтобы курсор не держал снимок сессий между запросами воркера.
+		$session = Admin_session::where('sid = ?', ElveneekCore::$instance->session->id())
+			->limit(1)->order('')->select('is_active, login')->load();
 		if($session->is_empty){
 			$this->_isGuest = true;
 			$this->_login = '';

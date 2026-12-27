@@ -1,0 +1,47 @@
+<link rel="stylesheet" href="/vendor/elveneek/framework/assets/admin/css/inspector.css">
+<main class="inspector" data-inspector>
+    <header>
+        <h1>Прямой эфир</h1>
+        <span class="ins-status" role="status" data-state="waiting">Подключение…</span>
+        <?php if (!$window): ?>
+            <a href="/admin/logs/live?window=1" target="_blank" rel="noopener noreferrer" data-popout>
+                <svg viewBox="0 0 24 24"><path d="M13 4H4v16h16v-9M20 4l-9 9m3-9h6v6"/></svg>
+                Отдельное окно
+            </a>
+        <?php endif; ?>
+    </header>
+    <div class="ins-console">
+        <div class="ins-tools">
+            <div class="ins-tabs" role="group" aria-label="Тип события">
+                <button data-type="all" aria-pressed="true">Все</button>
+                <button data-type="error" aria-pressed="false">Ошибки</button>
+                <button data-type="warning" aria-pressed="false">Warning</button>
+                <button data-type="deprecated" aria-pressed="false">Deprecated</button>
+                <button data-type="dump" aria-pressed="false">Dump</button>
+            </div>
+            <div class="ins-actions">
+                <button data-pause aria-pressed="false">Ⅱ  Пауза</button>
+                <button data-clear>Очистить</button>
+            </div>
+        </div>
+        <div class="ins-filter">
+            <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+            <input type="search" aria-label="Поиск по событиям" placeholder="Найти сообщение, URL, файл или ID запроса">
+            <button data-request hidden></button>
+        </div>
+        <div class="ins-screen" tabindex="0" aria-label="Поток событий">
+            <div class="ins-empty">
+                <svg viewBox="0 0 64 36"><path d="M1 18h14l5-9 9 23 9-28 7 19 4-5h14"/></svg>
+                <strong>Ожидание событий</strong>
+                <span>Здесь появятся ошибки PHP и вызовы dump() из всех воркеров.</span>
+            </div>
+            <div data-events></div>
+        </div>
+        <footer>
+            <span data-count>Событий нет</span>
+            <button data-probe disabled>Тестовый dump()</button>
+            <label><input type="checkbox" checked> Автопрокрутка</label>
+        </footer>
+    </div>
+</main>
+<script src="/vendor/elveneek/framework/assets/admin/js/inspector.js"></script>

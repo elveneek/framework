@@ -1,12 +1,15 @@
 <?php
 
 use Elveneek\ActiveRecord;
+use Elveneek\AdminInspector;
 use Elveneek\AdminLists;
 use Elveneek\AdminMenu;
 use Elveneek\AdminPages;
 use Elveneek\AdminSave;
+use Elveneek\Centrifugo;
 use Elveneek\Controls;
 use Elveneek\DB;
+use Elveneek\Inspector;
 use Elveneek\InvalidListQuery;
 use Elveneek\ListNotFound;
 use Elveneek\ListPage;
@@ -69,6 +72,9 @@ beforeEach(function () {
             $this->get('/admin/:tablename/edit/:id', AdminPages::edit(...));
             $this->post('/admin/save', AdminSave::handle(...));
             $this->post('/admin/delete', AdminSave::delete(...));
+            $this->get('/admin/logs/live', AdminInspector::page(...));
+            $this->post('/admin/logs/token', AdminInspector::token(...));
+            $this->post('/admin/logs/probe', AdminInspector::probe(...));
             $this->prepareAndCompileRoutes();
             $this->adminAuth = new AdminAuth();
             $this->middlewaresCollection = [new SessionsMiddleware($this), $this];
@@ -355,4 +361,103 @@ it('allows authenticated CRUD without field lists while preserving explicit rest
     $this->admin->adminWriteFields = [];
     expect($send('/admin/delete', $delete)->getStatusCode())->toBe(200)
         ->and($send('/admin/notes/edit/' . $id)->getStatusCode())->toBe(404);
+});
+
+it('releases the session cursor so another worker can revoke access between token requests', function () {
+    $file = tempnam(sys_get_temp_dir(), 'sessions');
+    try {
+        DB::setConnection(new PDO('sqlite:' . $file));
+        $other = new PDO('sqlite:' . $file, options: [PDO::ATTR_TIMEOUT => 0]);
+        $other->exec('CREATE TABLE admin_sessions (id INTEGER PRIMARY KEY, sid TEXT, is_active INTEGER, login TEXT)');
+        $other->prepare("INSERT INTO admin_sessions VALUES (1, 'active', 1, ?)")
+            ->execute([($_ENV['DEVELOPER_LOGIN'] ?? '') ?: 'developer']);
+        $request = (new ServerRequest('GET', '/admin/logs/live?window=1'))->withCookieParams(['ELVSID' => 'active']);
+        expect($this->admin->dispachAll($request)->getStatusCode())->toBe(200);
+        $other->exec('UPDATE admin_sessions SET is_active = 0');
+        expect($this->admin->dispachAll($request)->getStatusCode())->toBe(303);
+    } finally {
+        DB::setConnection($this->db);
+        unset($other);
+        gc_collect_cycles();
+        unlink($file);
+    }
+});
+
+it('keeps session IDs and developer privileges out of regular admin CRUD', function () {
+    $send = $this->request;
+    expect((string) $send('/admin/cards/list')->getBody())->not->toContain('panel-logs', '/admin/logs/')
+        ->and($send('/admin/admin_sessions/list')->getStatusCode())->toBe(404)
+        ->and($send('/admin/ADMIN_SESSIONS/edit/1')->getStatusCode())->toBe(404)
+        ->and($send('/admin/save', ['data' => ['admin_sessions' => [1 => ['login' => 'developer']]]])->getStatusCode())->toBe(422)
+        ->and($send('/admin/delete', ['table' => 'admin_sessions', 'id' => 1])->getStatusCode())->toBe(403)
+        ->and($this->db->query('SELECT login FROM admin_sessions')->fetchColumn())->toBe('editor');
+});
+
+it('checks the configured developer session on the page, popup, token renewal and test dump', function () {
+    $login = $_ENV['DEVELOPER_LOGIN'] ?? null;
+    $file = tempnam(sys_get_temp_dir(), 'inspector');
+    $events = [];
+    try {
+        $_ENV['DEVELOPER_LOGIN'] = 'fixture-dev';
+        $this->db->exec("INSERT INTO admin_sessions VALUES
+            (2, 'active-dev', 1, 'fixture-dev'), (3, 'inactive', 0, 'fixture-dev'), (4, 'default-name', 1, 'developer')");
+        $send = function (string $sid, string $endpoint, bool $header = true) {
+            $request = new ServerRequest(str_starts_with($endpoint, 'live') ? 'GET' : 'POST',
+                '/admin/logs/' . $endpoint, $header ? ['X-Elveneek-Inspector' => '1'] : []);
+            return $this->admin->dispachAll($request->withCookieParams($sid ? ['ELVSID' => $sid] : []));
+        };
+        expect($send('active-dev', 'token')->getStatusCode())->toBe(503);
+        $secret = bin2hex(random_bytes(32));
+        $key = bin2hex(random_bytes(32));
+        file_put_contents($file, json_encode([
+            'client' => ['token' => ['hmac_secret_key' => $secret]], 'http_api' => ['key' => $key],
+            'http_server' => ['port' => '8181', 'internal_port' => '8182'],
+        ]));
+        $this->admin->inspector = Centrifugo::fromFile($file);
+        Inspector::install(static function ($event) use (&$events) { $events[] = $event; });
+
+        $page = $send('active-dev', 'live');
+        $popup = $send('active-dev', 'live?window=1');
+        expect($page->getStatusCode())->toBe(200)
+            ->and((string) $page->getBody())->toContain('data-inspector', 'panel-logs', 'data-popout')
+            ->and($page->getHeaderLine('Cache-Control'))->toContain('no-store')
+            ->and((string) $popup->getBody())->toContain('data-inspector')->not->toContain('panel-logs', 'data-popout');
+        foreach (['' => 303, 'inactive' => 303, 'fixture-session' => 403, 'default-name' => 403] as $sid => $status) {
+            foreach (['live', 'live?window=1'] as $path) {
+                $response = $send($sid, $path);
+                expect($response->getStatusCode())->toBe($status)
+                    ->and((string) $response->getBody())->not->toContain('data-inspector');
+            }
+            foreach (['token', 'probe'] as $path) {
+                expect($send($sid, $path)->getStatusCode())->toBe(403);
+            }
+        }
+        expect($send('active-dev', 'token', false)->getStatusCode())->toBe(403)
+            ->and($send('active-dev', 'probe', false)->getStatusCode())->toBe(403)
+            ->and($events)->toBe([]);
+        $token = $send('active-dev', 'token');
+        $json = (string) $token->getBody();
+        $data = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        [$header, $payload, $signature] = explode('.', $data['token']);
+        $claims = json_decode(base64_decode(strtr($payload, '-_', '+/')), true, flags: JSON_THROW_ON_ERROR);
+        expect($token->getHeaderLine('Cache-Control'))->toContain('no-store')
+            ->and($json . json_encode($claims))->not->toContain('active-dev', $key, $secret)
+            ->and($data['port'])->toBe(8181)
+            ->and($claims['channels'])->toBe(['elveneek-inspector'])
+            ->and($claims['exp'])->toBeGreaterThan(time())->toBeLessThanOrEqual(time() + 60)
+            ->and(base64_decode(strtr($signature, '-_', '+/')))->toBe(hash_hmac('sha256', "$header.$payload", $secret, true));
+
+        $probe = $send('active-dev', 'probe');
+        expect($probe->getStatusCode())->toBe(204)->and((string) $probe->getBody())->toBe('')
+            ->and(array_column($events, 'type'))->toBe(['dump']);
+        $this->db->exec("UPDATE admin_sessions SET is_active = 0 WHERE sid = 'active-dev'");
+        expect($send('active-dev', 'token')->getStatusCode())->toBe(403)
+            ->and($send('active-dev', 'probe')->getStatusCode())->toBe(403)
+            ->and($events)->toHaveCount(1);
+    } finally {
+        Inspector::uninstall();
+        if ($login === null) unset($_ENV['DEVELOPER_LOGIN']);
+        else $_ENV['DEVELOPER_LOGIN'] = $login;
+        unlink($file);
+    }
 });
