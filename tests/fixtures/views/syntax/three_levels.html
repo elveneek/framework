@@ -1,0 +1,1 @@
+{.title}:{key}|<foreach $items as $item>{$item.title}:{key}|<foreach $item.children as $item>{.title}:{key}|<foreach $item.children as $item>{$item.title}:{key}|</foreach>{$item.title}:{key}|</foreach>{$item.title}:{key}|</foreach>{.title}:{key}|{$item.title}|<?= $item['title'] ?>

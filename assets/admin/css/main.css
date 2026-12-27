@@ -2,74 +2,14 @@
 :root {
   --main-color: #5EB5F7;
   --background-color: #ECF2F4;
+  --sidebar-width: 360px;
+  --footer-height: 76px;
 }
 
 body{
 	background: var(--background-color);
-	padding-left: 360px;
-}
-.left_part{
-	position:fixed;
-	width: 360px;
-	left:0;
-	top:0;
-	bottom:0;
-	z-index:100;
-	background: white;
-	box-shadow: 0px 0px 4px rgba(0, 0, 0, 0.26);
-}
-.icons_menu{
-	position: absolute;
-	left:0;
-	top:0;
-	bottom:0;
-	width: 80px;
-	background: #293A4C;
-	box-shadow: 0px 4px 4px rgba(0, 0, 0, 0.71);
-	padding-top:24px;
-}
-
-.admin_menu_icon {
-	display:block;
-	width:100%;
-	height:75px;
-	text-align:center;
-	padding-top:15px;	
-	margin-bottom:15px;
-}
-.admin_menu_icon img {
-	display:block;
-
-	margin:auto;
-	filter: brightness(255);
-}
-
-.admin_menu_icon span{
-	font-size:11px;
-	color:white;
-	text-decoration:none;
-}
-
-.admin_menu_icon.active span{
-	color: var(--main-color);
-	
-}
-
-.admin_menu_icon {
-	text-decoration:none;
-}
-
-.admin_menu_icon.active img {
-	
-	filter: none;
-}
-.admin_menu_icon.active{
-	background: #17212B;
-}
-
-.admin_menu_icon-exit{
-	position:absolute;
-	bottom:10px;
+	padding-left: var(--sidebar-width);
+	padding-bottom: var(--footer-height);
 }
 .caption_header{
 	font-weight: 300;
@@ -82,9 +22,12 @@ body{
 	
 }
 .buttons_footer{
-		font-weight: 300;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-weight: 300;
 	padding-left:30px;
-	height: 76px;
+	height: var(--footer-height);
 	background: #FFFFFF;
 	box-shadow: 0px 0px 4px rgba(0, 0, 0, 0.25);
 	font-size:31px;
@@ -92,15 +35,39 @@ body{
 	position:fixed;
 	bottom:0;
 	right:0;
-	left:360px;
+	left:var(--sidebar-width);
+	z-index: 10;
+}
+
+.buttons_footer output {
+	line-height: 1.3;
+	overflow-wrap: anywhere;
+	max-height: 100%;
+	overflow-y: auto;
 }
 
 .white-container
 {
 	width:1042px;
+	max-width:calc(100% - 38px);
+	padding-inline: .5rem;
 	border-radius:2px;
 	background: #FFFFFF;
 	box-shadow: 0px 3px 4px rgba(0, 0, 0, 0.25);
 	margin-left:19px;
 
+}
+
+
+@media (max-width: 767px) {
+	.caption_header {
+		height: auto;
+		padding: 16px;
+		font-size: 22px;
+		line-height: 1.4;
+		overflow-wrap: anywhere;
+	}
+	.buttons_footer { padding: 6px 12px; flex-wrap: wrap; gap: 4px; }
+	.buttons_footer output { width: 100%; max-height: 22px; }
+	.white-container .col-form-label { text-align: left !important; }
 }

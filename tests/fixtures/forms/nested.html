@@ -1,0 +1,14 @@
+<fields>pair title</fields>
+<foreach $photos as $photo>
+    <fields $photo>pair title</fields>
+    <foreach $photo.translations as $translation>
+        <fields $translation>pair title</fields>
+        <fields $photo>pair title</fields>
+        <fields>pair title</fields>
+        {.title|h};
+    </foreach>
+    {.title|h};
+    <fields $photo>pair title</fields>
+</foreach>
+<fields>pair title</fields>
+{.title|h};

@@ -12,6 +12,7 @@ class AdminAuth {
 	}
 	//Запускается при старте системы,
 	public function clear(){
+		$this->isInitialized = false;
 		$this->_isGuest = true;
 		$this->_login = '';
 	}
@@ -73,20 +74,24 @@ class AdminAuth {
 		$session->login = $login;
 		$session->is_active = 1;
 		if($request !== null){
-			$headers = $request->getHeaders();
-			$session->ip = getUserIP($request);
-			$session->user_agent = $headers["User-Agent"][0];
+			$session->ip = $request->getServerParams()['REMOTE_ADDR'] ?? '';
+			$session->user_agent = $request->getHeaderLine('User-Agent');
 		}
 		$session->save();
-		//print 'всё';
-		return;
 		$this->_isGuest = false;
 		$this->_login = $login;
 		$this->isInitialized = true;
 	}
 
 	public function logout(){
-
+		if (!$this->isGuest()) {
+			$session = Admin_session::where('sid', d()->session->id())->first();
+			if ($session) {
+				$session->is_active = 0;
+				$session->save();
+			}
+		}
+		$this->clear();
 	}
 
 

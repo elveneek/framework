@@ -19,6 +19,14 @@ class ElveneekCore  implements RequestHandlerInterface, MiddlewareInterface {
 	public $currentRoute = false;
 	public $rpc = false;
 	public AdminAuth | null $adminAuth = null;
+	/** @var array<string, bool> Optional table restrictions for logged-in administrators. */
+	public array $adminTables = [];
+	/** @var array<string, bool|list<string>> Optional field selection for generated forms. */
+	public array $adminFields = [];
+	/** @var array<string, bool|list<string>> Empty means all writable fields. */
+	public array $adminWriteFields = [];
+	public array $adminRelations = [];
+	public ?Closure $validateAdminRecord = null;
 
 	public \DI\Container $container;
 
@@ -81,6 +89,7 @@ class ElveneekCore  implements RequestHandlerInterface, MiddlewareInterface {
 	public function addMiddleware($middleware){
 		$this->middlewaresCollection[] = $middleware;
 	}
+
 	public function loadAndIncludeProject(){
 		$app = $this;
 
@@ -110,7 +119,7 @@ class ElveneekCore  implements RequestHandlerInterface, MiddlewareInterface {
 				continue;
 			}
 
-			if($ext=="html" || $ext=="ehtml"){
+			if($ext=="html"){
 				$compileTemplates[]=$fullPath ;
 				continue;
 			}
@@ -164,7 +173,7 @@ class ElveneekCore  implements RequestHandlerInterface, MiddlewareInterface {
 				continue;
 			}
 
-			if($ext=="html" || $ext=="ehtml"){
+			if($ext=="html"){
 				$compileTemplates[]=$fullPath ;
 				continue;
 			}
@@ -471,6 +480,10 @@ class ElveneekCore  implements RequestHandlerInterface, MiddlewareInterface {
 
 			if(!empty($groupParents[$current])) { //Это условие добавлено, потому что иначе $groupParents[$current][0] - null
 				$subelement = $groupParents[$current][0];
+				// All dynamic routes may share a single prefix, e.g. /admin/.
+				if (isset($groupParents[$subelement])) {
+					return $this->createRegexpStringFromGroups($groupParents, $subelement, $lastparent);
+				}
 				$currentCleaned = mb_substr($subelement,mb_strlen($lastparent));
 
 				$str.='|'.$currentCleaned;
@@ -537,6 +550,10 @@ class ElveneekCore  implements RequestHandlerInterface, MiddlewareInterface {
 				$routes[] = $routedRegexp.' '.'(*MARK:'.$key.')';
 
 			}
+			if (!$routes) {
+				$this->routesRegexp[$method] = '';
+				continue;
+			}
 			rsort($routes);
 			$resultRegExp = $this->splitRoutesToChains($routes);
 
@@ -545,152 +562,89 @@ class ElveneekCore  implements RequestHandlerInterface, MiddlewareInterface {
 		}
 	}
 
-	function getRouteForRequest($request, $method){
-		//Сначала ищем статические функции
-
-		//Потом ищем динамические
-		//
-	}
-
-	/**
-	 * Выполняет цепочку Middlewares, пока может, передавая самого себя в качестве обработчика.
-	 *
-     * @param ServerRequestInterface $request
-     * @return ResponseInterface
-     */
-	public function handle(ServerRequestInterface $request) : ResponseInterface
+	public function handle(ServerRequestInterface $request): ResponseInterface
 	{
-		//Эта херовина всегда должна возвращать response.
-		//Пошёл цикл!
-		//Берем текущую активную мидлверину
 		$this->currentMiddleware++;
 		try {
-			//Сначала это первая, потом вторая, потом в самом конце  текущий класс
 			return $this->middlewaresCollection[$this->currentMiddleware]->process($request, $this);
-		}catch (ResponseException $e) {
+		} catch (ResponseException $e) {
 			return $e->getResponse();
 		}
 	}
 
-	/**
-     * ?
-	 *
-	 * @param ServerRequestInterface $request
-     * @param RequestHandlerInterface $handler
-     * @return ResponseInterface
-     */
-    public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
-    {
-
-		//FIXME: Если в качестве хендлера каким то образом прислали мидлверю, добавляем её в очередь (ЗАЧЕМ???)
-		//Тут наступила мякотка, начинаем наконец работать уже
-		//При этом $handler игнорируем вообще, иначе будет рекурсия
-
-		$response = new \Nyholm\Psr7\Response(200, ['Content-Type'=> 'text/html; charset=utf-8']); //TODO: тут нужна фабрика.
-		//Так как пошла мякотка, нужно организовать поведение по умолчанию, типа например контент тайп text/html
-		ob_start();
-
-
+	public function getRouteForRequest($request, $method)
+	{
 		$uri = $request->getUri()->getPath();
-		$requestUri=$uri;
+		$method = $method === 'HEAD' ? 'GET' : $method;
+		$route = $this->staticRoutesCallbacks[$method][$uri] ?? null;
+		$arguments = [];
 
-
-		$method = $request->getMethod();
-		$regexpResult =[];
-		 //Ищем статический метод
-		if(isset($this->staticRoutesCallbacks[$method][$requestUri])){
-			$callback = $this->staticRoutesCallbacks[$method][$requestUri];
-			$this->currentRoute = $callback;
-
-			$callParams=[$request, $response];
-
-			$refFunction = new ReflectionFunction($callback->callback);
-			$parameters = $refFunction->getParameters();
-			if(count($parameters)<=2){
-				$forRun = $callback->callback;
-				$result = $forRun($request, $response); //todo: ob_start
-			}else{
-				foreach($parameters as $parameter){
-
-					if ($parameter->isOptional()) {
-						continue;
-					}
-					$type = $parameter->getType();
-					$class = null !== $type && !$type->isBuiltin() ? $type->getName() : null;
-					if(is_null($class)){
-						continue;
-					}
-					$callParams[]=$this->container->get($class);
-				}
-				$result = call_user_func_array($callback->callback,  array_values($callParams)); //todo: ob_start
-			}
-		}elseif (preg_match($this->routesRegexp[$method], $requestUri, $regexpResult) &&
-			isset($this->dynamicRoutesCallbacks['GET'][$regexpResult['MARK']])){
-				$callback = $this->dynamicRoutesCallbacks['GET'][$regexpResult['MARK']];
-				$this->currentRoute = $callback;
-				unset($regexpResult['MARK']);
-				unset($regexpResult[0]);
-				$regexpResult[]=$request;
-				$regexpResult[]=$response;
-
-				$refFunction = new ReflectionFunction($callback->callback);
-				$parameters = $refFunction->getParameters();
-				foreach($parameters as $parameter){
-
-					if ($parameter->isOptional()) {
-						continue;
-					}
-					$type = $parameter->getType();
-					$class = null !== $type && !$type->isBuiltin() ? $type->getName() : null;
-					if(is_null($class)){
-						continue;
-					}
-					$regexpResult[]=$this->container->get($class);
-				}
-
-				$result = call_user_func_array($callback->callback,  array_values($regexpResult)); //todo: ob_start
-		}else{
-			$callback = function(){ print 'DEDAULT'; };
-			$result = $callback($request, $response); //todo: ob_start
-			$this->currentRoute = false;
+		if (!$route && !empty($this->routesRegexp[$method])
+			&& preg_match($this->routesRegexp[$method], $uri, $matches)) {
+			$route = $this->dynamicRoutesCallbacks[$method][$matches['MARK']] ?? null;
+			unset($matches[0], $matches['MARK']);
+			$arguments = array_values($matches);
 		}
 
-		//Потом отдаём пустую заготовку про 404
+		return [$route, $arguments];
+	}
 
-		//Здесь возможно несколько вариантов:
-		/*
-		$result - объект класса $response;
-		$result - NULL
-		$result - строка. В этом случае мы грустим. В этом случае программист не может поменять результат работы (поставить заголовок).
-		Выдаём ошибку
-		*/
+	public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+	{
+		[$route, $arguments] = $this->getRouteForRequest($request, $request->getMethod());
+		if (!$route) {
+			return new \Nyholm\Psr7\Response(404, ['Content-Type' => 'text/plain; charset=utf-8'], 'Not Found');
+		}
 
-		$obResult = ob_get_contents();
-		ob_end_clean();
-		if (!isset($result)) { //NULL
-			$response->getBody()->write($obResult);
-		} elseif ($result instanceof ResponseInterface) {  //RESPONSE
+		$this->currentRoute = $route;
+		$response = new \Nyholm\Psr7\Response(200, ['Content-Type' => 'text/html; charset=utf-8']);
+		$arguments[] = $request;
+		$arguments[] = $response;
+
+		// Route captures and the two PSR-7 arguments are already supplied.
+		$callback = Closure::fromCallable($route->callback);
+		$parameters = (new ReflectionFunction($callback))->getParameters();
+		foreach (array_slice($parameters, count($arguments)) as $parameter) {
+			$type = $parameter->getType();
+			if (!$parameter->isOptional() && $type instanceof ReflectionNamedType && !$type->isBuiltin()) {
+				$arguments[] = $this->container->get($type->getName());
+			}
+		}
+
+		$level = ob_get_level();
+		ob_start();
+		try {
+			$result = $callback(...$arguments);
+			$output = ob_get_contents();
+		} finally {
+			while (ob_get_level() > $level) {
+				ob_end_clean();
+			}
+		}
+
+		if ($result instanceof ResponseInterface) {
 			$response = $result;
-			$response->getBody()->write($obResult);
-		}else{
-			$response->getBody()->write($result);
+		} elseif ($result !== null) {
+			$output = $result;
+		}
+		if ($output !== '') {
+			$response->getBody()->write($output);
 		}
 
 		return $response;
-    }
-
-	function dispachAll($request){
-
-		$this->locals = $this->globals; //Очищается массив локальных переменных d()->[имя переменной], которые остались с предыдущего запроса
-		$this->adminAuth->clear(); //Сбрасывается состояние объекта авторизации администратора, вместо того чтобы пересоздавать объект "с нуля"
-		$this->currentMiddleware=-1;
-		//Эта херовина должна вернуть $response;
-		return $this->handle($request);
 	}
 
-
-
-
+	function dispachAll($request){
+		$this->adminAuth?->clear();
+		if (class_exists(ActiveRecord::class, false)) {
+			ActiveRecord::flushIdentityCache();
+		}
+		$this->locals = $this->globals;
+		$this->currentMiddleware = -1;
+		$this->currentRoute = false;
+		$this->_this_cache = [];
+		return $this->handle($request);
+	}
 
 	//locals && globals
 	function __set($name,$value)

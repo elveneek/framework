@@ -1,0 +1,68 @@
+.content_part { min-width: 0; color: #23384e; }
+.list-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-right: 28px; }
+.list-header h1 { margin: 0; font-size: 27px; letter-spacing: -.6px; font-weight: 500; }
+.list-header .btn { font-size: 15px; padding: 8px 18px; }
+.list-panel {
+    background: white;
+    margin: 24px;
+    box-shadow: 0 2px 6px #2135490e;
+    border-radius: 9px;
+    border: 1px solid #dfe7ef;
+    overflow: hidden;
+}
+.list-panel > :not(.admin-list,.list-pages) { margin: 18px 22px; }
+.admin-list [hidden] { display: none !important; }
+.admin-list { scroll-margin-top: 20px; font-size: 14px; }
+.admin-list a, .list-pages a { text-decoration: none; color: #1966b7; }
+.admin-list a:hover { text-decoration: underline; }
+.list-entry { font-weight: 500; }
+.list-lines { white-space: pre-line; }
+.list-scroll { overflow-x: auto; }
+.admin-list table { width: 100%; color: #293e53; }
+.admin-list th, .admin-list td { padding: 14px 18px; border-block-end: 1px solid #e6ecf1; }
+.admin-list th { background: #f5f8fb; border-top: 1px solid #e6ecf1; white-space: nowrap; font-size: 13px; font-weight: 600; color: #566a7f; }
+.admin-list th a { display: inline-flex; gap: 7px; color: inherit; }
+.admin-list th a span { color: #9babbd; }
+.admin-list th[aria-sort] a, .admin-list th[aria-sort] a span { color: #1268c9; }
+.admin-list td { overflow-wrap: anywhere; min-width: 60px; }
+.admin-list tr:hover td { background: #f7fbff; }
+.admin-list td.list-empty { text-align: center; height: 100px; color: #64788b; }
+.list-tools, .list-actions, .list-pages { display: flex; align-items: center; gap: 9px; }
+.list-tools { margin: 0; padding: 14px 18px; flex-wrap: wrap; }
+.list-actions { justify-content: flex-end; white-space: nowrap; gap: 5px; }
+.list-actions > a:not(.row-tool) { margin-right: 9px; }
+.list-money { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.list-check { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #117958; background: #ddf5eb; font-weight: 600; }
+.admin-list input.form-control { min-width: 150px; }
+.admin-list .row-tool, .admin-list [data-shift], .list-pages a {
+    display: inline-grid; place-items: center; border: 0; background: none;
+    width: 32px; height: 32px; border-radius: 6px; color: #63788d;
+}
+.admin-list .row-tool:hover, .admin-list [data-shift]:hover, .list-pages a:hover { background: #edf5ff; color: #1268c9; }
+.row-tool svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.admin-list .row-delete:hover { background: #fff0ef; color: #b02c37; }
+.admin-list [data-handle] { white-space: nowrap; width: 1%; }
+.admin-list tr[draggable=true] { cursor: grab; }
+.admin-list [data-handle] span { font-size: 21px; vertical-align: middle; }
+.admin-list tr.list-target td { background: #e0efff; }
+.admin-list[data-mode] .list-actions { visibility: hidden; }
+.admin-list[data-mode] th a { pointer-events: none; }
+.list-pages { flex-wrap: wrap; padding: 16px 18px; font-size: 14px; gap: 4px; color: #64788c; }
+.list-pages span:first-child { margin-right: auto; }
+.list-pages a[aria-current] { background: #1268c9; color: white; }
+.list-search { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.list-search input { max-width: 300px; }
+.list-search select { max-width: 220px; }
+.list-search :is(input,select,button,a) { font-size: 14px; }
+.white-container .admin-list { border: 1px solid #e6ecf1; border-radius: 6px; }
+.list-photo { display: flex; align-items: center; gap: 12px; min-width: 175px; }
+.list-photo img { width: 60px; height: 46px; border-radius: 5px; object-fit: cover; background: #eef3f6; }
+.list-photo span { font-size: 13px; color: #597085; }
+@media (max-width: 767px) {
+    .list-header { padding: 14px; }
+    .list-header h1 { font-size: 22px; }
+    .list-panel { margin: 12px 8px; }
+    .admin-list th, .admin-list td { padding: 10px 12px; }
+    .list-panel > :not(.admin-list,.list-pages) { margin: 12px; }
+    .list-search :is(input,select) { max-width: none; }
+}

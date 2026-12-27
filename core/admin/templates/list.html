@@ -1,0 +1,9 @@
+<header class="caption_header list-header">
+    <h1>{$title|h}</h1>
+    <?php if ($list->definition->add): ?>
+        <a class="btn btn-primary" href="<?= h($list->editUrl('add')) ?>">+ Добавить</a>
+    <?php endif; ?>
+</header>
+<div class="list-panel">
+    <?= $list->render() ?>
+</div>

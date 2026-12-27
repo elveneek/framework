@@ -1,0 +1,11 @@
+<form method="post" action="/custom">
+Product details
+    <fields>small title Заголовок</fields>
+    <?php if ($extra): ?>
+        <fields>
+            badge	code	Код товара | A | B
+            badge    label   Марка
+        </fields>
+    <?php endif; ?>
+    <button>OK</button>
+</form>

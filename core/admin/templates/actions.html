@@ -1,0 +1,15 @@
+<div class="list-actions">
+    <?php foreach ($links as $link): ?>
+        <a href="{$link.url|h}">{$link.title|h}</a>
+    <?php endforeach; ?>
+    <?php if ($id !== null && $list->definition->edit): ?>
+        <a href="<?= h($list->editUrl($id)) ?>" aria-label="Редактировать запись {$id|h}" title="Редактировать" class="row-tool">
+            <svg viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15z"/></svg>
+        </a>
+    <?php endif; ?>
+    <?php if ($id !== null && $list->definition->delete): ?>
+        <button type="button" class="row-tool row-delete" data-delete="{$id|h}" aria-label="Удалить запись {$id|h}" title="Удалить">
+            <svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7"/></svg>
+        </button>
+    <?php endif; ?>
+</div>

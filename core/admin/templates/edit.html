@@ -1,22 +1,18 @@
 #LAYOUT main.html
-
-<form>
-	<h1 class="caption_header"><button type="submit" class="btn btn-primary js-admin-save">Сохранить</button>
-		<button type="button" class="btn btn-secondary">Отменить</button>Редактирование объекта
-	</h1>
-	<div class="white-container" style="margin-top:40px;min-height:80vh;margin-bottom:40px;">
-
-		<div class="row g-3">
-			<?= $ehtml ?>
-		</div>
-	</div>
-	
-</form>
-
-</div>
-
-<div class="buttons_footer">
-	<button type="submit" class="btn btn-primary js-admin-save">Сохранить</button>
-	<button type="button" class="btn btn-secondary">Отменить</button>
-</div>
+<form data-admin-save data-table="{$tablename|h}" data-key="{$id|h}" method="post" action="/admin/save">
+    <h1 class="caption_header">
+        <button type="submit" class="btn btn-primary js-admin-save">Сохранить</button>
+        <a class="btn btn-secondary" href="{$backUrl|h}">К списку</a>
+        <?= h($adminNavigation->current['title'] ?? $tablename) ?>
+    </h1>
+    <div class="white-container" style="margin-top:40px;min-height:80vh;margin-bottom:40px;">
+        <div class="row g-3">
+            #CONTENT#
+        </div>
+    </div>
+    <div class="buttons_footer">
+        <button type="submit" class="btn btn-primary js-admin-save">Сохранить</button>
+        <a class="btn btn-secondary" href="{$backUrl|h}">К списку</a>
+        <output class="fs-6" aria-live="polite"></output>
+    </div>
 </form>

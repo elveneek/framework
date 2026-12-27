@@ -1,23 +1,9 @@
-
-
- <div>
-    <label   class="mb-3 row">
-		<div  class="col-sm-2 col-form-label" style="text-align:right;">
-			<?=h($title)?>
-		</div>
-		<div class="col-sm-7">
-		  <textarea  type="text" name = "<?=h($name)?>" class="form-control {* is-invalid *}" rows="5"  ><?=h($value)?></textarea>
-		   <div   class="invalid-feedback">
-
-				</div>
-
-		  <div   class="form-text">
-		  <?= ($comment)?>
-		</div>
-		</div>
-	</label>
-
-
-  </div>
-
-
+<label class="mb-3 row">
+    <span class="col-sm-2 col-form-label text-end">{$title|h}</span>
+    <span class="col-sm-7">
+        <textarea class="form-control" rows="5" name="{$name|h}">{$value|h}</textarea>
+        <?php if ($comment !== ''): ?>
+            <small class="form-text">{$comment|h}</small>
+        <?php endif; ?>
+    </span>
+</label>

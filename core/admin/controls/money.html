@@ -1,0 +1,3 @@
+<?php if ($value !== null && $value !== ''): ?>
+<span class="list-money"><?= number_format((float) $value, (int) ($precision ?? 2), ',', ' ') ?> <?= h($currency ?? '₽') ?></span>
+<?php else: ?>—<?php endif; ?>

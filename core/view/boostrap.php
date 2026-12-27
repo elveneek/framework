@@ -1,5 +1,7 @@
 <?php
 
+		View::directive('fields', new \Elveneek\FieldsCompiler());
+
 		
 		
 		//Объявление template patterns
@@ -12,57 +14,6 @@
 		View::$template_replacements[]='';
 		 
 		 
-		// <foreach users as user>
-		View::$template_patterns[]=	'/<foreach\s+(.*?)\s+as\s+([a-zA-Z0-9_]+)>/';
-		View::$template_replacements[]='<'.'?php $tmparr= $d->$1;
-		if(!isset($d->locals[\'this\'])){
-			$d->locals[\'this\']=array();
-		}
-		array_push($d->_this_cache,$d->locals[\'this\']);
-if(is_string($tmparr)) $tmparr=array($tmparr);
-foreach($tmparr as $key=>$subval)
-	if(is_string($subval)) print $subval;else {
-		$d->key = $key;
-		$d->locals["override"]="";
-		if(is_object($subval)){
-			 $d->locals[\'$2\']=$subval;
-			 $d->locals[\'this\']=$subval;
-			 $d->locals[\'override\']=$subval->override;
-		}else{
-		$d->locals[\'this\']=array();
-		foreach($subval as $subkey=>$subvalue) {
-		$d->locals[\'$2\'][$subkey]=$subvalue;
-		$d->locals[\'this\'][$subkey]=$subvalue;
-		}   }
-		if ($d->locals["override"]!="") { print $d->{$d->locals["override"]}(); } else { ?'.'>';
-
- 
-		View::$template_patterns[]='/<foreach\s+(.*)>/';
-		View::$template_replacements[]='<'.'?php $tmparr= $d->$1;
-
-		if(!isset($d->locals[\'this\'])){
-			$d->locals[\'this\']=array();
-		}
-		array_push($d->_this_cache,$d->locals[\'this\']);
-if(is_string($tmparr)) $tmparr=array($tmparr);
-foreach($tmparr as $key=>$subval)
-	if(is_string($subval)) print $subval;else {
-		$d->key = $key;
-		$d->locals["override"]="";
-		if(is_object($subval)){
-			 $d->locals[\'this\']=$subval;
-			 $d->locals[\'override\']=$subval->override;
-		}else{
-		$d->locals[\'this\']=array();
-		foreach($subval as $subkey=>$subvalue) {
-		$d->locals[\'this\'][$subkey]=$subvalue;
-		}   }
-		if ($d->locals["override"]!="") { print $d->{$d->locals["override"]}(); } else { ?'.'>';
-
-		// {* comment *}
-		View::$template_patterns[]='#{\*.*?\*}#muis';
-		View::$template_replacements[]='';
-
 		// @ print 2+2;
 		View::$template_patterns[]='#^\s*@((?!import|page|namespace|charset|media|font-face|keyframes|-webkit|-moz-|-ms-|-o-|region|supports|document).+)$#mui';
 		View::$template_replacements[]='<?php $1; ?>';
@@ -119,17 +70,6 @@ foreach($tmparr as $key=>$subval)
 				}
 			}
 		} ?>';
-				
-    	
-		
-		
- 
-		// </foreach>
-	View::$template_patterns[]='/<\/foreach>/' ;
-		View::$template_replacements[]='<'.'?php } }
-		$d->locals[\'this\'] = array_pop($d->_this_cache );
-		 ?'.'>';
-
  
 
 		View::$template_patterns[]='#\{{([\\\\a-zA-Z0-9_/]+\.html)}}#';
@@ -141,24 +81,10 @@ foreach($tmparr as $key=>$subval)
 		View::$template_replacements[]= '<'.'?php print $d->$1(array(d()->$2));  ?'.'>';
 	
  
-		// {.title}
-		View::$template_patterns[]='/\{\.([a-zA-Z0-9_]+)\}/';
-		View::$template_replacements[]='<'.'?php if(is_array($d->this)) {  print  $d->this[\'$1\']; }else{ print  $d->this->$1; } ?'.'>';
-
-		// {.title|h}
-		View::$template_patterns[]='/\{\.([a-zA-Z0-9_]+)\|([a-zA-Z0-9_]+)\}/';
-		View::$template_replacements[]='<'.'?php if(is_array($d->this)) {  print  $d->$2($d->this[\'$1\']); }else{ print  $d->$2($d->this->$1); } ?'.'>';
-		
- 
 
 		// {"userlist"|t}
 		View::$template_patterns[]='/\{\"(.+?)\"\|([a-zA-Z0-9_]+)\}/';
 		View::$template_replacements[]='<'.'?php print $2("$1"); ?'.'>'; 
-
-		// {page.title|h}
-		View::$template_patterns[]='/\{([a-zA-Z0-9_]+)\.([a-zA-Z0-9_]+)\|([a-zA-Z0-9_]+)\}/';
-		View::$template_replacements[]='<'.'?php if(is_array($d->$1)) {  print $3($d->$1[\'$2\']); }else{ print $3($d->$1->$2); } ?'.'>';
- 
 
 		// {{/form}}
 		View::$template_patterns[]='/\{{\/([a-zA-Z0-9_]+)\}}/';

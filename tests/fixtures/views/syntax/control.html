@@ -1,0 +1,1 @@
+<foreach $tags as $tag><?php if ($tag === 'skip') continue; if ($tag === 'stop') break; ?>{$tag|h}</foreach>|{$tag}|{.title}

@@ -1,26 +1,10 @@
-
-  <div>
-    <label   class="mb-3 row">
-		<div  class="col-sm-2 col-form-label" style="text-align:right;">
-			<?=h($title)?>
-		</div>
-		<div class="col-sm-7">
-		  <input type="text" name = "<?=h($name)?>" class="form-control  {* is-invalid *}" value="<?=h($value)?>"   >
-			<div   class="invalid-feedback">
-
-			</div>
-			<div   class="form-text">
-				<?= ($comment)?>
-			</div>
-		</div>
-	</label>
-
-
-  </div>
-
-
-
-
-
-
-
+<?php $type ??= 'text'; ?>
+<label class="mb-3 row">
+    <span class="col-sm-2 col-form-label text-end">{$title|h}</span>
+    <span class="col-sm-7">
+        <input type="{$type|h}" class="form-control" name="{$name|h}" value="{$value|h}"<?= !empty($emptyNull) ? ' data-empty-null' : '' ?>>
+        <?php if ($comment !== ''): ?>
+            <small class="form-text">{$comment|h}</small>
+        <?php endif; ?>
+    </span>
+</label>

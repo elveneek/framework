@@ -92,9 +92,6 @@
 }
     </style>
 
-    
-    <!-- Custom styles for this template -->
-    <link href="signin.css" rel="stylesheet">
   </head>
   <body class="text-center">
     <div class="blob"></div>
@@ -106,6 +103,7 @@
 	</div>
 <main class="form-signin">
   <form method="POST" action="/admin/login">
+   <input type="hidden" name="next" value="{$next|h}">
    <?php if(d()->loginNotOk){ ?> 
  <div class="alert alert-danger" role="alert">
  Логин или пароль неверный.

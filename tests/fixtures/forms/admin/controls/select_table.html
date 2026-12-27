@@ -1,0 +1,9 @@
+<label>{$title|h}
+    <select name="{$name|h}">
+        <option value="">{$meta.placeholder|h}</option>
+        <?php foreach ($options as $id => $text): ?>
+            <option value="{$id|h}"<?= (string) $value === (string) $id ? ' selected' : '' ?>>{$text|h}</option>
+        <?php endforeach; ?>
+    </select>
+    <small>{$comment|h}</small>
+</label>

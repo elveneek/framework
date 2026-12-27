@@ -1,0 +1,70 @@
+<?php
+$def = $list->definition;
+$actions = $def->edit || $def->delete || $def->actions;
+$inline = $list->editable;
+$tools = $list->canReorder || ($list->hasEditors && !$inline && $rows);
+?>
+<section class="admin-list" data-list="{$def.table|h}" data-reorder="<?= h($list->orderState()) ?>"
+         id="list-<?= h($list->query->key ?? $def->name) ?>">
+    <?php if ($tools): ?>
+        <div class="list-tools">
+            <?php if ($list->canReorder): ?>
+                <button type="button" class="btn btn-sm btn-outline-primary" data-mode="order">Изменить порядок</button>
+            <?php endif; ?>
+            <?php if ($list->hasEditors && !$inline && $rows): ?>
+                <button type="button" class="btn btn-sm btn-outline-primary" data-mode="edit">Изменить в таблице</button>
+            <?php endif; ?>
+            <button type="button" class="btn btn-sm btn-primary" data-commit hidden>Сохранить</button>
+            <button type="button" class="btn btn-sm btn-light" data-revert hidden>Отмена</button>
+            <output class="small" role="status"></output>
+        </div>
+    <?php endif; ?>
+    <div class="list-scroll">
+        <table>
+            <thead>
+            <tr>
+                <th data-handle hidden>Порядок</th>
+                <?php foreach ($columns as $col): $sort = $col['sort']; $active = $sort === $list->sort; ?>
+                    <th scope="col"<?= $active ? ' aria-sort="' . ($list->direction === 'asc' ? 'ascending' : 'descending') . '"' : '' ?>>
+                        <?php if ($sort): ?>
+                            <a href="<?= h($list->query->url(sort: $sort)) ?>">{$col.title|h} <span aria-hidden="true"><?= $active ? ($list->direction === 'asc' ? '↑' : '↓') : '↕' ?></span></a>
+                        <?php else: ?>
+                            {$col.title|h}
+                        <?php endif; ?>
+                    </th>
+                <?php endforeach; ?>
+                <?php if ($actions): ?><th scope="col" class="text-end">Действия</th><?php endif; ?>
+            </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($rows as $record):
+                $id = View::readPath($record, 'id');
+                $rank = $def->reorder && $list->sort === $def->reorder ? View::readPath($record, $def->reorder) : null;
+            ?>
+                <tr data-id="{$id|h}" data-rank="{$rank|h}">
+                    <td data-handle hidden><span title="Перетащите строку">⠿</span>
+                        <button type="button" data-shift="-1" aria-label="Выше">↑</button>
+                        <button type="button" data-shift="1" aria-label="Ниже">↓</button>
+                    </td>
+                    <?php foreach ($columns as $col): ?>
+                        <td<?= $col['field'] === $list->sort ? ' data-ordered' : '' ?>>
+                            <?php if ($col['editor'] && $inline): ?>
+                                <?= $list->cell($record, $col, true) ?>
+                            <?php elseif ($col['editor']): ?>
+                                <span data-display><?= $list->cell($record, $col) ?></span>
+                                <fieldset hidden disabled data-editor><?= $list->cell($record, $col, true) ?></fieldset>
+                            <?php else: ?>
+                                <?= $list->cell($record, $col) ?>
+                            <?php endif; ?>
+                        </td>
+                    <?php endforeach; ?>
+                    <?php if ($actions): ?><td><?= $list->actions($record) ?></td><?php endif; ?>
+                </tr>
+            <?php endforeach; ?>
+            <?php if (!$rows): ?>
+                <tr><td class="list-empty" colspan="<?= count($columns) + (int) $actions ?>">Нет записей</td></tr>
+            <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+</section>

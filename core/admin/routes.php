@@ -1,95 +1,47 @@
 <?php
 
-use \Elveneek\ActiveRecord;
+use Elveneek\AdminPages;
+use Elveneek\AdminSave;
+use Elveneek\ListQuery;
+use Nyholm\Psr7\Response;
 
-//$app = d();
-//$app->locals['admin'] = new Admin();
-
-
-$app->get('/admin', function(){
-	/* форма авторизации и дашборд */
-	//Проверяем авторизацию
-
-	print  View::partial('login.html');
-	return ;
-});
-
-$app->get('/admin/login', function(){
-	/* форма авторизации и дашборд */
-	//Проверяем авторизацию
-
-	print  View::partial('login.html');
-	return ;
-});
-$app->get('/admin/logout', function(){
-	/* форма авторизации и дашборд */
-	//Проверяем авторизацию
-
-	print  View::partial('login.html');
-	return ;
-});
-
-$app->post('/admin/login', function($request, $response){
-
-	$login = $request->getParsedBody()['login'];
-	$password = $request->getParsedBody()['password'];
-
-	if(true){
-		//Проверяем, пускаем ли пользователя в систему
-		$passwordAndLoginOK = d()->adminAuth->checkUserPassword($login, $password);
-		if(!$passwordAndLoginOK){
-			d()->loginNotOk=true;
-			d()->loginUsed=$login;
-			print  View::partial('login.html');
-			return ;
-		}
-		d()->adminAuth->login($login, $request);
-
-		print 'залогинен';
-	}
-	return;
-});
-
-
-
-
-$app->get('/admin/:tablename/:method', function($tablename, $method,    $request){
-
-	$generator = new UIGenerator();
-	$generator->addControlsDir('/admin/controls');
-	$template = "/fields/"  . $tablename . '.ehtml';
-	$ehtml =  View::renderEHTML($template, $method, ['request'=>$request, 'generator'=>$generator]);
-	return View::render( 'templates/edit.html', ['ehtml'=>$ehtml]);
-
-});
-
-$app->get('/admin/:tablename/:method/:id', function($tablename, $method, $id,    $request){
-
-	$generator = new UIGenerator();
-	//$generator->addControlsDir(ELVENEEKROOT .  '/admin/controls'); //TODO: не нужна?
-	$template = "/fields/"  . $tablename . '.ehtml';
-	if($id == "add"){
-        $generator->setContextValue("id", "new_". uniqid());
-        d()->this = ActiveRecord::fromTable($tablename)->where('false');
-    }else{
-        $generator->setContextValue("id", $id);
-        d()->this = ActiveRecord::fromTable($tablename)->find($id);
+$app->get('/admin', static function ($request) {
+    if (d()->adminAuth->isGuest()) {
+        return new Response(303, ['Location' => '/admin/login']);
     }
-    $generator->setContextValue("table", $tablename);
-
-	$ehtml =  View::renderEHTML($template, $method, ['request'=>$request, 'generator'=>$generator]);
-	return View::render('templates/edit.html', ['ehtml'=>$ehtml]);
-
+    return View::render(__DIR__ . '/templates/home.html', compact('request'), defaultLayout: __DIR__ . '/templates/main.html');
 });
 
-$app->post('/admin/save', function($request){
-
-	//сохранение данных
-
-	\Elveneek\AdminSave::call(
-		data: json_decode((string)($request->getBody()), true)
-	);
-	print 'alert(1);';
-
+$app->get('/admin/login', static function ($request) {
+    $next = ListQuery::params($request)['next'] ?? '';
+    return View::partial(__DIR__ . '/login.html', ['next' => is_string($next) ? $next : '']);
 });
+
+$app->get('/admin/logout', static function () {
+    d()->adminAuth->logout();
+    return new Response(303, ['Location' => '/admin/login']);
+});
+
+$app->post('/admin/login', static function ($request) {
+    $data = $request->getParsedBody();
+    $login = $data['login'] ?? '';
+    $password = $data['password'] ?? '';
+    $next = $data['next'] ?? '';
+    if (!is_string($next) || !preg_match('~^/admin/\w+/(?:list|edit(?:/\w+)?)(?:\?[^\x00-\x20\\\\]*)?$~D', $next)) {
+        $next = '/admin';
+    }
+    if (!is_string($login) || !is_string($password) || !d()->adminAuth->checkUserPassword($login, $password)) {
+        d()->loginNotOk = true;
+        d()->loginUsed = is_string($login) ? $login : '';
+        return View::partial(__DIR__ . '/login.html', compact('next'));
+    }
+    d()->adminAuth->login($login, $request);
+    return new Response(303, ['Location' => $next]);
+});
+
+$app->get('/admin/:name/list', AdminPages::index(...));
+$app->get('/admin/:tablename/edit/:id', AdminPages::edit(...));
+$app->get('/admin/:tablename/edit', static fn ($tablename, $request) => AdminPages::edit($tablename, 'add', $request));
+$app->post('/admin/save', AdminSave::handle(...));
+$app->post('/admin/delete', AdminSave::delete(...));
 

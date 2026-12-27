@@ -1,0 +1,1 @@
+<foreach rows as row>{.title}|<foreach $empty as $nothing>bad</foreach>{.title}|</foreach><?= isset($nothing) ? 'leaked' : 'unset' ?>

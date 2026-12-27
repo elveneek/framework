@@ -2,7 +2,6 @@
     "name": "elveneek/framework",
     "type": "library",
     "description": "Elveneek framework core",
-    "keywords": [],
     "homepage": "https://github.com/elveneek/framework",
     "license": "MIT",
     "authors": [
@@ -13,18 +12,17 @@
         }
     ],
     "require": {
-        "spiral/roadrunner": "^2023.3",
-        "nyholm/psr7": "^1.8",
-        "nyholm/psr7-server": "^1.1",
-        "symfony/var-dumper": "^7.0",
-        "vlucas/phpdotenv": "^5.6",
+        "php": "^8.4",
+        "ext-mbstring": "*",
+        "ext-tokenizer": "*",
+        "elveneek/activerecord": "^2.0.7",
         "hansott/psr7-cookies": "^4.0",
-        "php-di/php-di": "^7.0",
+        "nyholm/psr7": "^1.8.3",
+        "php-di/php-di": "^7.1.2",
         "psr/http-message": "^2.0",
         "psr/http-server-handler": "^1.0",
         "psr/http-server-middleware": "^1.0",
-        "spiral/roadrunner-http": "^3.4",
-        "elveneek/activerecord": "^0.0.3"
+        "symfony/var-dumper": "^8.2"
     },
     "autoload": {
         "files": [
@@ -35,7 +33,7 @@
         }
     },
     "require-dev": {
-        "pestphp/pest": "^2.34"
+        "pestphp/pest": "^5.5"
     },
     "config": {
         "allow-plugins": {

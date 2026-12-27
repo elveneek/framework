@@ -1,0 +1,1 @@
+<foreach $products as $product><h2>{$product.title|h}</h2><?php echo $product->title; ?></foreach>|<?= array_key_exists('product', get_defined_vars()) ? 'present' : 'absent' ?>|{$product.title}

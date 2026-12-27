@@ -5,171 +5,115 @@ class View {
 	public static $compileTemplates = [];
 	public static $routesPaths = [];
 	public static $pathsCache = [];
-	
-	//const LAYOUT_TEMPLATE = '|#LAYOUT\s+([\/\.\\a-zA-Z0-9_-]+)|';
-	//const LAYOUT_TEMPLATE_WITH_NEWLINE = '|#LAYOUT\s+([\/\.\\a-zA-Z0-9_-]+)\r?[\n]?|';
 
-	const LAYOUT_TEMPLATE = '|#LAYOUT\s+([\\a-zA-Z0-9_-]+).e?html|';
-	const LAYOUT_TEMPLATE_WITH_NEWLINE = '|#LAYOUT\s+([\\a-zA-Z0-9_-]+.e?html)\r?[\n]?|';
-	
+	const LAYOUT_TEMPLATE = '~#LAYOUT[ \t]+([a-zA-Z0-9_./\\\\-]+\.html)~';
+	const LAYOUT_TEMPLATE_WITH_NEWLINE = '~#LAYOUT[ \t]+[a-zA-Z0-9_./\\\\-]+\.html\r?\n?~';
+
 	public static $template_patterns = [];
 	public static $template_replacements = [];
-	
-	
 	public static $compileTemplatesReverted = [];
 	public static $compiledTemplatesRegistry = [];
-	
 	public static $currentTemplatesRoot = "";
-	
 	public static $registeredTempates = [];
+	private static array $directives = [];
+
+	/** Register a block compiler receiving its argument and literal body. */
+	public static function directive(string $name, callable $compiler): void
+	{
+		if (!preg_match('~^[a-zA-Z_][a-zA-Z0-9_-]*$~D', $name) || $name === 'foreach') {
+			throw new InvalidArgumentException("Invalid directive name: $name");
+		}
+		static::$directives[$name] = $compiler;
+		static::$compiledTemplatesRegistry = [];
+	}
 
 	public static function setTemplateRoot($currentTemplatesRoot){
-		if(DIRECTORY_SEPARATOR !== '/'){
-			$currentTemplatesRoot = str_replace(DIRECTORY_SEPARATOR, '/', $currentTemplatesRoot);
-		}
-		static::$currentTemplatesRoot = $currentTemplatesRoot;
-	}
-	/** 
-	 * addTemplate регистрирует шаблон, доступный по абсолютному пути 
-	*/
-	public static function addTemplate($templateFullPath){
-		if(DIRECTORY_SEPARATOR !== '/'){
-			$templateFullPath = str_replace(DIRECTORY_SEPARATOR, '/', $templateFullPath);
-		}
-		static::$registeredTempates[$templateFullPath]=true;
-		static::$compileTemplates[count(static::$registeredTempates)-1] = $templateFullPath;
+		static::$currentTemplatesRoot = rtrim(str_replace('\\', '/', $currentTemplatesRoot), '/');
 	}
 
-	public static function  getAbsolutePath($path) {
-        $path = str_replace(array('/', '\\'), DIRECTORY_SEPARATOR, $path);
-        $parts = array_filter(explode(DIRECTORY_SEPARATOR, $path), 'strlen');
-        $absolutes = array();
-        foreach ($parts as $part) {
-            if ('.' == $part) continue;
-            if ('..' == $part) {
-                array_pop($absolutes);
-            } else {
-                $absolutes[] = $part;
-            }
-        }
-        return implode(DIRECTORY_SEPARATOR, $absolutes);
-    }
+	public static function addTemplate($templateFullPath){
+		$path = str_replace('\\', '/', $templateFullPath);
+		if (!isset(static::$registeredTempates[$path])) {
+			static::$registeredTempates[$path] = true;
+			static::$compileTemplates[] = $path;
+		}
+	}
 
 	public static function addTemplates($templates){
-
-		foreach($templates as $template){
+		foreach ($templates as $template) {
 			static::addTemplate($template);
 		}
-		return;
+	}
 
+	public static function hasTemplate(string $path): bool
+	{
+		$path = str_replace('\\', '/', $path);
+		return isset(static::$registeredTempates[$path])
+			|| (str_starts_with($path, '/') && isset(static::$registeredTempates[static::$currentTemplatesRoot . $path]));
+	}
 
-		//TODELETE
-		static::$compileTemplates = $templates;
-		static::$compileTemplatesReverted = [];
-		if(DIRECTORY_SEPARATOR !== '/'){
-			foreach (static::$compileTemplates as $key=>$value){
-				$fixed=str_replace( DIRECTORY_SEPARATOR, '/', $value);
-				static::$compileTemplates[$key] = $fixed;
-				static::$compileTemplatesReverted[$fixed] = true;
-			} 
-		}else{
-			foreach (static::$compileTemplates as $key=>$value){
-				static::$compileTemplatesReverted[$value] = true;
+	public static function getAbsolutePath($path) {
+		$path = str_replace('\\', '/', $path);
+		$parts = [];
+		foreach (explode('/', $path) as $part) {
+			if ($part === '' || $part === '.') {
+				continue;
+			}
+			if ($part === '..') {
+				array_pop($parts);
+			} else {
+				$parts[] = $part;
 			}
 		}
-		
-		
-		
 
+		$prefix = str_starts_with($path, '/') ? DIRECTORY_SEPARATOR : '';
+		return $prefix . implode(DIRECTORY_SEPARATOR, $parts);
 	}
-	public static function getTemplateByFile($file, string $relativePath=null){
-		if(DIRECTORY_SEPARATOR !== '/'){
-			$file=str_replace( DIRECTORY_SEPARATOR, '/', $file);
-		}
-				 
-		//Сначала пытаемся найти сам файл напрямую, возможно указан прямой путь на диске
-		if(isset(static::$registeredTempates[$file])){
+
+	public static function getTemplateByFile($file, ?string $relativePath = null){
+		$file = str_replace('\\', '/', $file);
+		if (isset(static::$registeredTempates[$file])) {
 			return $file;
 		}
-		
-		//Если первыq символы - /, то ищем в корне текущего приложения
-		if($file[0]==='/'){
-			if(isset(static::$registeredTempates[static::$currentTemplatesRoot . $file])){
-				return static::$currentTemplatesRoot . $file;
-			}
-		}else{
-			if($file[0]==='.'){
-				if($relativePath === null){
-					$trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 3);
-					$callerDir = dirname($trace[1]['file']);
-					$fullPath = View::getAbsolutePath($callerDir. '/' . $file);
-				}else{
-					$fullPath = View::getAbsolutePath($relativePath. '/' . $file);
-				}
-			}else{
-				if($relativePath === null){
-					$trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 3);
-					$callerDir = dirname($trace[1]['file']);
-					$fullPath =  $callerDir. '/' . $file;
-				}else{
-					$fullPath =  $relativePath. '/' . $file;
-				}
-			}
-			if(DIRECTORY_SEPARATOR !== '/'){
-				$fullPath=str_replace( DIRECTORY_SEPARATOR, '/', $fullPath);
-			}
 
-			if(isset(static::$registeredTempates[$fullPath])){
-				return $fullPath;
+		if (str_starts_with($file, '/')) {
+			$path = static::$currentTemplatesRoot . $file;
+		} else {
+			if ($relativePath === null) {
+				$trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2);
+				$relativePath = dirname($trace[1]['file'] ?? $trace[0]['file']);
 			}
-
-			throw new Exception("Не удалось найти файл шаблона (" .  $fullPath . " в " . $relativePath ?? $callerDir . ")");
-
+			$path = str_replace('\\', '/', static::getAbsolutePath($relativePath . '/' . $file));
 		}
 
-		throw new Exception("Не удалось найти файл шаблона " . $file);
-		return false;
-	}
- 
-	
-	public static function render($template, $params=[], string  $relativePath = null){
-		if(substr($template, -5) !== '.html'){
-			$template = $template . '.html';
+		if (!isset(static::$registeredTempates[$path])) {
+			throw new Exception("Не удалось найти файл шаблона " . $path);
 		}
-		$result_template = View::getTemplateByFile($template, $relativePath);
-		if($template===false){
-			throw new Exception("Имя шаблона не может быть пустым");
-		}
-		return View::compileAndRunTemplate($result_template, true, false, $params);
+		return $path;
 	}
 
-    public static function partial($template, $params=[], string  $relativePath = null){
-		if(substr($template, -5) !== '.html'){
-			$template = $template . '.html';
+	public static function render($template, $params = [], ?string $relativePath = null, string $defaultLayout = '/main.html'){
+		if (!str_ends_with($template, '.html')) {
+			$template .= '.html';
 		}
-		$result_template = View::getTemplateByFile($template, $relativePath);
-		if($template===false){
-			throw new Exception("Имя шаблона не может быть пустым");
-		}
-		return View::compileAndRunTemplate($result_template, false, false, $params);
+		$path = static::getTemplateByFile($template, $relativePath);
+		return static::compileAndRunTemplate($path, true, $params, $defaultLayout);
 	}
 
-		
-	static function renderEHTML($template, $method, $params=[], string  $relativePath = null){
-		if(substr($template, -6) !== '.ehtml'){
-			$template = $template . '.ehtml';
+	public static function partial($template, $params = [], ?string $relativePath = null){
+		if (!str_ends_with($template, '.html')) {
+			$template .= '.html';
 		}
-		$result_template = View::getTemplateByFile($template, $relativePath);
-		return View::compileAndRunTemplate($result_template, false, $method, $params);
+		$path = static::getTemplateByFile($template, $relativePath);
+		return static::compileAndRunTemplate($path, false, $params);
 	}
-	
 
 	//Принимает имя файла (main.html или wrapper.html) и возвращает массив из двух элементов: первая и вторая половинка
 	public static function getLayoutRecursive($template, $relativePath=null){
 		//Первым делом определяем, какой именно файл будет взят в качестве истояника
 		$result_template = View::getTemplateByFile($template, relativePath: $relativePath);
-		 
-		
+
+
 		$result_template_contents =  file_get_contents($result_template);
 		//Проверяем, включает ли $result_template упоминание директивы компилятора #LAYOUT
 		$matches=[];
@@ -191,7 +135,7 @@ class View {
 			$begin = '';
 			$end = '';
 		}
-		
+
 		$parts = explode('#CONTENT#', $result_template_contents,2);
 		if(count($parts)==1){
 			$parts[1] = '';
@@ -200,112 +144,108 @@ class View {
 		$parts[1] =  $parts[1] . $end;
 		return $parts;
 	}
-	public static function compileAndRunTemplate($template, $isFull, $subPart = false, $params=[]){
-		//Далее разбираем, какой именно $result_template мы ищем в кеше:
-		
-		if($template==''){
-			return 'ошибка';
 
-		}
-		
-		if($subPart!==false){
-			$result_template = 'EHTML#'.$template.'#'.$subPart;
-		}else{
-			if(iam()){
-				if($isFull){
-					$result_template = 'ADMIN_FULL#'.$template;
-				}else{
-					$result_template = 'ADMIN_PART#'.$template;
-				}
-			}else{
-				if($isFull){
-					$result_template = 'FULL#'.$template;
-				}else{
-					$result_template = 'PART#'.$template;
-				}
-			}
-		}
-		
-		
-		
-		//Во-первых, определяем номер функции, которую выделили под этот шаблон
-		if(isset(View::$compiledTemplatesRegistry[$result_template])){
-			//Хех, нашлось.
-			ob_start();
-			$result =  call_user_func('compiled_template_'. View::$compiledTemplatesRegistry[$result_template], $params);
-			$_end = ob_get_contents();
-			ob_end_clean();
-			if (!is_null($result)) {
-				$_end = $result;
-			}
-			return $_end;
-			
-		}
-		$current_number = count(View::$compiledTemplatesRegistry);
-		View::$compiledTemplatesRegistry[$result_template] = $current_number;
-		//$current_number - номер функции, которая содержит в себе скомпилированный шаблон
-	 
-	/*	
-		if(substr($template,0,4)=='core'){
-			$root = ELVENEEKROOT;
-		}else{
-			$root = ROOT;
-		}
-	*/	
-		$currentTemplateDirectory = dirname($template);
-		$templateString = file_get_contents($template);
-		if ($subPart!== false){
-			$matches = [];
-			$matchedSubTemplate="";
-			if(preg_match('#[a-zA-Z][a-zA-Z0-9_]*#',$subPart)){
-					
-				preg_match_all('#^\['.$subPart.'.*?](?<result>.*?)(^\[.*?\]|\Z)#sm',$templateString,$matches);
-				if(isset($matches["result"][0])){
-					$matchedSubTemplate=$matches["result"][0];
-				}
-			}
-			$templateString = $matchedSubTemplate;
-		}
-		$ehtml = ($subPart!==false);
-		//компилим в строку файл  $template
-		if($isFull){
-			$matches=[];
-			preg_match_all(static::LAYOUT_TEMPLATE, $templateString, $matches);
-			if(isset($matches[1][0])){
-				$currentLayout = $matches[1][0];
+	public static function compileAndRunTemplate($template, $isFull, $params = [], string $defaultLayout = '/main.html'){
+		$directory = dirname($template);
+		$key = ($isFull ? 'FULL#' . $defaultLayout . '#' : 'PART#') . $template;
 
-				if(substr($currentLayout, -5) !== '.html'){
-					$currentLayout = $currentLayout . '.html';
-				}
-
-			}else{
-				$currentLayout = '/main.html';
+		if (!isset(static::$compiledTemplatesRegistry[$key])) {
+			$source = file_get_contents($template);
+			if ($isFull) {
+				preg_match(static::LAYOUT_TEMPLATE, $source, $matches);
+				[$before, $after] = static::getLayoutRecursive($matches[1] ?? $defaultLayout, $directory);
+				$source = $before . $source . $after;
 			}
-			//Предварительно компилируем всё, что находится выше, циклично.
-			$parts = static::getLayoutRecursive($currentLayout, $currentTemplateDirectory);
-			$templateString = $parts[0] . $templateString. $parts[1];
-		}
-		
 
-		ob_start(); //Подавление стандартного вывода ошибок Parse Error
-		$result=eval('function  compiled_template_'.$current_number.'($viewTemplateParams=[]){ extract($viewTemplateParams); $d=ElveneekCore::$instance; ?'.'>'. View::compileTemplateStringtoPHPString($templateString, $ehtml, $currentTemplateDirectory) .'<'.'?php ;} ');
-		ob_end_clean();
-	 	
-		//запускаем функцию compiled_template_{$current_number}
-		
+			$php = static::compileTemplateStringtoPHPString($source, $directory);
+			static::$compiledTemplatesRegistry[$key] = eval(
+				'return static function ($viewTemplateParams, $d, $currentTemplateDirectory) {'
+				. '$__viewScope = []; $__viewAliases = [];'
+				. 'if ($d) { $__viewScope =& $d->locals; }'
+				. 'extract($viewTemplateParams, EXTR_SKIP); ?>' . $php . '<?php };'
+			);
+		}
+
+		// A standalone view needs no application unless the template uses $d.
+		$app = class_exists(ElveneekCore::class, false) ? (ElveneekCore::$instance ?? null) : null;
+		$level = ob_get_level();
 		ob_start();
-		$params['currentTemplateDirectory'] = $currentTemplateDirectory;
-		$result =  call_user_func('compiled_template_'. $current_number, $params);
-		$_end = ob_get_contents();
-		ob_end_clean();
-		if (!is_null($result)) {
-			$_end = $result;
+		try {
+			$result = static::$compiledTemplatesRegistry[$key]($params, $app ?: null, $directory);
+			return $result ?? ob_get_contents();
+		} finally {
+			while (ob_get_level() > $level) {
+				ob_end_clean();
+			}
 		}
-		return $_end;
 	}
-	
+
+	public static function readPath(mixed $value, string ...$parts): mixed
+	{
+		foreach ($parts as $part) {
+			if (is_object($value)) {
+				// Lazy models may resolve a property in __get even when __isset is false.
+				$value = method_exists($value, '__get') ? $value->$part : ($value->$part ?? null);
+			} else {
+				$value = $value[$part] ?? null;
+			}
+		}
+		return $value;
+	}
+
+	/**
+	 * Only the bindings owned by this loop are temporary. Keep other changes to d().
+	 * The generator's finally runs on exhaustion, break, return and exceptions.
+	 */
+	public static function iterate(mixed $items, array &$scope, ?string $alias, bool $legacy): Generator
+	{
+		if (is_string($items)) {
+			$items = [$items];
+		}
+		if ($items === null) {
+			return;
+		}
+
+		$bindings = ['this' => true, 'key' => true, 'override' => true];
+		if ($alias !== null) {
+			$bindings[$alias] = true;
+		}
+		$saved = array_intersect_key($scope, $bindings);
+		try {
+			foreach ($items as $key => $item) {
+				if ($legacy && is_string($item)) {
+					echo $item;
+					continue;
+				}
+
+				$scope['key'] = $key;
+				$scope['this'] = $item;
+				if ($alias !== null) {
+					$scope[$alias] = $item;
+				}
+
+				$override = $legacy && is_object($item) ? ($item->override ?? '') : '';
+				$scope['override'] = $override;
+				if (is_string($override) && $override !== '') {
+					echo d()->$override();
+					continue;
+				}
+
+				yield $item;
+			}
+		} finally {
+			foreach ($bindings as $name => $_) {
+				if (array_key_exists($name, $saved)) {
+					$scope[$name] = $saved[$name];
+				} else {
+					unset($scope[$name]);
+				}
+			}
+		}
+	}
+
 	public static function compile_advanced_chain($arr){
-		
+
 		$str='';
 		foreach($arr as $key=>$value){
 			if($key==0){
@@ -313,95 +253,69 @@ class View {
 			}else{
 				$str = '$_c_tmp=(is_object('.$str.')?$_c_tmp->'.$value.':$_c_tmp["'.$value.'"])';
 			}
-			
+
 		}
 		return $str;
-		
-	}
-	 
-	public static function compileFileToPHPString($template, $ehtml = false, string $currentFileDirectory = null){
-		return static::compileTemplateStringtoPHPString(file_get_contents($template), $ehtml,  $currentFileDirectory  );
+
 	}
 
-	public static function compileTemplateStringtoPHPString($_str, $ehtml = false, string $currentFileDirectory = null){
-		
+	public static function compileFileToPHPString($template, ?string $currentFileDirectory = null){
+		return static::compileTemplateStringtoPHPString(file_get_contents($template), $currentFileDirectory);
+	}
 
-		
-		$_str   = preg_replace(View::$template_patterns,View::$template_replacements,str_replace(array("\r\n","\r"),array("\n","\n"),$_str));	
-		$_str = preg_replace('#{\.(.*?)}#','{this.$1}',$_str);
-	 	$_str = preg_replace_callback( "#\{((?:[a-zA-Z_]+[a-zA-Z0-9_]*?\.)*[a-zA-Z_]+[a-z0-9_]*?)}#mui", function($matches){
-			// d()->matches = ($matches); //TODO: checkandclean
-			$string = $matches[1]; //user.comments.title
-			$substrings = explode('.',$string);
-			
-			$result = '<?php print '.View::compile_advanced_chain($substrings). '; ?>';
-			return $result;
-		}, $_str);
-		 
-		if($ehtml){
-			$_str = preg_replace_callback( "#^([a-zA-Z][a-zA-Z_]+\s.*?)$#miu", function($matches){
-				return '<?=$generator->renderComponent(' . static::EHTMLArrayClean($matches[0]).'); ?> ';
-			}, $_str);
-		}
-		 
-		$_str = preg_replace_callback( "#\{((?:[a-z0-9_]+\.)*[a-z0-9_]+)((?:\|[a-z0-9_]+)+)}#mui", function($matches){
-			//d()->matches = ($matches);
-			$string = $matches[1]; //user.comments.title
- 
-			$substrings = explode('.',$string);
-			
-			
-			$result = '  '.View::compile_advanced_chain($substrings);
-	
-			
-			$functions = $matches[2]; //|h|title|htmlspecialchars
-			$substrings = (explode('|',$functions));
-			array_shift($substrings);
-			$result = '<?php print  ' . array_reduce($substrings, function($all, $item){
-				return '$d->'.$item.'('. $all .')';
-			}, $result) .  ' ; ?>'; 
-			
-			return $result;
-		}, $_str);
-	 
-		
-		
-		 
+	public static function compileTemplateStringtoPHPString($_str, ?string $currentFileDirectory = null){
+		$_str = str_replace(["\r\n", "\r"], "\n", $_str);
+		$_str = preg_replace('~\{\*.*?\*\}~s', '', $_str);
+		$compiler = new \Elveneek\ViewCompiler();
+		return $compiler->compile($_str, static::$directives, static fn ($html) =>
+			static::compileMarkup($html, $compiler, $currentFileDirectory)
+		);
+	}
+
+	private static function compileMarkup(string $_str, \Elveneek\ViewCompiler $compiler, ?string $currentFileDirectory): string {
+		$_str = preg_replace(static::$template_patterns, static::$template_replacements, $_str);
+		$_str = $compiler->compileTags($_str);
+
+		// Legacy filters with extra arguments.
+		$_str = preg_replace('#{\.(.*?)}#', '{this.$1}', $_str);
 		$_str = preg_replace_callback( "#\{((?:[a-z0-9_]+\.)*[a-z0-9_]+)((?:\|.*?)+)}#mui", function($matches){
 			//d()->matches = ($matches);
 			$string = $matches[1]; //user.comments.title
- 
+
 			$substrings = explode('.',$string);
-			
-			
+
+
 			$result = '  '.View::compile_advanced_chain($substrings);
-			
+
 
 			$functions = $matches[2]; //|h|title|htmlspecialchars
 			$substrings = (explode('|',$functions));
 			array_shift($substrings);
 			$result = '<?php print  ' . array_reduce($substrings, function($all, $item){
-			
+
 				preg_match('#([a-z0-9_]+)(\s+.*)?#',$item,$m);
-				if(is_null($m[2])){
+				if(!isset($m[2])){
+					if ($m[1] === 'h') {
+						return "htmlspecialchars((string) ($all), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')";
+					}
 					return '$d->'.$m[1].'('. $all .')';
 				}else{
-				
+
 					$attr_params = $m[2]; //'50', '100' '200' user="10"   ===>   '50', '100', '200', 'user'=>"10"
-					
+
 					$attr_params = preg_replace('#\s+=\s+\\\'(.*?)\\\'#',' => \'$1\' ',$attr_params);
 					$attr_params = preg_replace('#\s+=\s+\\"(.*?)\\"#',' => "$1" ',$attr_params);
 					$attr_params = preg_replace('#([\s\$a-zA-Z0-9\\"\\\']+)=\s([\s\$a-zA-Z0-9\\"\\\']+)#','$1=>$2',$attr_params);
 					$attr_params = preg_replace('#\s+([a-z0-9_]+?)\s*=>#',' \'$1\' => ',$attr_params);
 					return '$d->'.$m[1].'(array('. $all .', '. $attr_params .'))';
 				}
-				
-			}, $result) .  ' ; ?>'; 
-			
+
+			}, $result) .  ' ; ?>';
+
 			return $result;
 		}, $_str);
-		 
- 
+
+
 
 		$_str = preg_replace_callback( "/{{([#a-zA-Z0-9_]+)\s+(.*?)\}}/mui", function($matches){
 			//file_put_contents('1.txt',json_encode($matches));
@@ -411,155 +325,23 @@ class View {
 			$attr_params = preg_replace('#([\s\$a-zA-Z0-9\\"\\\']+)=\s([\s\$a-zA-Z0-9\\"\\\']+)#','$1=>$2',$attr_params);
 			$attr_params = preg_replace('#\s+([a-z0-9_]+?)\s*=>#',' \'$1\' => ',$attr_params);
 			return '<?php print $d->'.$matches[1].'( array(array('.$attr_params.')));?>';
-		
+
 		}, $_str);
-		
+
 		//Итоговые замены
-		
+
 		#/routes/1.html#
 		$_str = preg_replace_callback( "|#INCLUDE ([A-Za-z0-9_\-\/]+\.html)\r?[\n]?|mui", function($matches)use($currentFileDirectory){
 			//d()->matches = ($matches);
 			$template = $matches[1]; //user.comments.title
-			
-			$result_template = View::compileFileToPHPString(View::getTemplateByFile($template, $currentFileDirectory), $currentFileDirectory);
-			
-			
-			return  $result_template ; 
+
+			$path = View::getTemplateByFile($template, $currentFileDirectory);
+			$result_template = View::compileFileToPHPString($path, currentFileDirectory: dirname($path));
+
+
+			return  $result_template ;
 		}, $_str);
-		
+
 		return $_str;
 	}
-
-	
-	
-	static function EHTMLArrayClean($str){
-		
-		$resultStr="";
-		$strlen=mb_strlen($str);
-		$quoteMarkBegin=false;
-		$wordBegin=false;
-		$phpCodeStarted=false;
-		$firstWordEnds = false;
-		for($i=0;$i<=$strlen-1;$i++){
-			$symbol = mb_substr($str,$i,1);
-			if($symbol=='"'){
-				if($wordBegin && $quoteMarkBegin){
-					//Слово продолжается в кавычках      "word"|
-					$resultStr.=$symbol .',';
-					$wordBegin=false;
-					$quoteMarkBegin=false;
-				}elseif($wordBegin && !$quoteMarkBegin){
-					//Слово продолжается, кавычки не было      "word" weea"|
-					//ОШИБКА!!!
-				}elseif(!$wordBegin && $quoteMarkBegin){
-					//Слова не было, кавычка была      "word" ""
-					if($strlen-1 != $i){
-						$resultStr.=$symbol .',';
-					}else{
-						$resultStr.=$symbol;	
-					}
-					$quoteMarkBegin=false;
-				}elseif(!$wordBegin && !$quoteMarkBegin){
-					//Слова не было, кавычки не было      "word" wew "
-					$resultStr.=$symbol;
-					$quoteMarkBegin=true;
-				}
-			}elseif($symbol==' ' || $symbol=="\t"){
-				if($wordBegin && $quoteMarkBegin){
-					//Слово продолжается в кавычках      "word |
-					$resultStr.=$symbol;
-				}elseif($wordBegin && !$quoteMarkBegin){
-					//Слово продолжается, кавычки не было      "word" weea |
-					
-					$wordBegin=false;
-					if($firstWordEnds==false){
-						$resultStr.='",'.$symbol.'[';
-					}else{
-						$resultStr.='",'.$symbol;	
-					}
-					$firstWordEnds=true;
-				}elseif(!$wordBegin && $quoteMarkBegin){
-					//Слова не было, кавычка была      "word" " 
-					$resultStr.=$symbol;
-					$wordBegin=true;
-				}elseif(!$wordBegin && !$quoteMarkBegin){
-					//Слова не было, кавычки не было      "word" wew 
-					$resultStr.=$symbol;
-				}
-			}elseif(($symbol>='0' && $symbol<='9') || ($symbol>='A' && $symbol<='Z') || ($symbol>='a' && $symbol<='z') || ($symbol>='а' && $symbol<='я')|| ($symbol>='А' && $symbol<='Я')|| ($symbol=='ё' || $symbol=='Ё' || $symbol=='_')){
-				if($wordBegin && $quoteMarkBegin){
-					//Слово продолжается в кавычках      "word|
-					$resultStr.=$symbol ;
-				}elseif($wordBegin && !$quoteMarkBegin){
-					//Слово продолжается, кавычки не было      "word" weea|
-					$resultStr.=$symbol;
-				}elseif(!$wordBegin && $quoteMarkBegin){
-					//Слова не было, кавычка была      "word" "ф|
-					$resultStr.=$symbol;
-				}elseif(!$wordBegin && !$quoteMarkBegin){
-					//Слова не было, кавычки не было      "word" wew a|
-					$resultStr.='"'.$symbol;
-					$wordBegin=true;
-				}
-			}else{
-				
-				if($quoteMarkBegin){
-					//Слово продолжается в кавычках      "word"|
-					$resultStr.=$symbol;
-				}else {
-					if($wordBegin && !$quoteMarkBegin){
-						//Слово продолжается, кавычки не было      "word" weea|
-						
-						//ТУТ АХТУНГ, РАНЕЕ ЗРЯ ОТКРЫЛИ КАВЫЧКУ
-						
-						//Ищем последнюю кавычку
-						if(mb_substr($str,$i,1)!=','){
-							$strpos = mb_strrpos($resultStr,'"');
-							$resultStr = mb_substr($resultStr,0, $strpos) .mb_substr($resultStr, $strpos+1) ;
-						}else{
-							$resultStr.='"';
-						}
-						//$resultStr.='"';
-					}
-					if($firstWordEnds==false && $symbol==","){
-						 
-						$resultStr = mb_substr($resultStr,0,-1);
-						$resultStr .= '", [' . mb_substr($str,$i+2);	
-						 
-					}else{
-						if(mb_substr($resultStr,-1)==','){
-							$resultStr = mb_substr($resultStr,0,-1);
-							$resultStr .= mb_substr($str,$i);	
-						}else{
-							$resultStr .= mb_substr($str,$i);	
-						}						
-					}
-					return $resultStr.']';
-				}
-			}
-		}
-		
-		//КОНЕЦ
-		if($wordBegin && $quoteMarkBegin){
-			//Слово продолжается в кавычках      "word |
-			//$resultStr.='"';
-		}elseif($wordBegin && !$quoteMarkBegin){
-			//Слово продолжается, кавычки не было      "word" weea |
-			$wordBegin=false;
-			if($firstWordEnds==false){
-				$resultStr.='", [';
-			}else{
-				$resultStr.='"';	
-			}
-			$firstWordEnds=true;
-		}elseif(!$wordBegin && $quoteMarkBegin){
-			//Слова не было, кавычка была      "word" " 
-			//Ошибка
-		}elseif(!$wordBegin && !$quoteMarkBegin){
-			//Слова не было, кавычки не было      "word" wew 
-			//обычная ситуация
-		}
-		return $resultStr.']';
-	}
-	
 }
