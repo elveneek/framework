@@ -5,26 +5,33 @@ const { join } = require('node:path');
 const vm = require('node:vm');
 
 const source = readFileSync(join(__dirname, '../../assets/admin/js/save.js'), 'utf8');
+const conditions = readFileSync(join(__dirname, '../../assets/admin/js/conditions.js'), 'utf8');
 
 // Feed the submit handler the same ordered entries as the browser's FormData.
 function fixture(fetch) {
     let submit;
     const state = { status: {}, changes: [] };
+    const handlers = {}, groups = [];
     const form = {
         dataset: { table: 'products', key: 'new_product' },
         action: '/admin/save',
-        elements: Object.assign([], { namedItem(name) { return this.find(el => el.name === name); } }),
-        addEventListener(event, handler) {
-            assert.equal(event, 'submit');
-            submit = handler;
+        elements: [],
+        addEventListener(event, handler, capture) {
+            if (capture || event !== 'submit') handlers[event] = handler;
+            else submit = handler;
         },
         hasAttribute: key => Object.hasOwn(form, key),
         setAttribute: (key, value) => form[key] = value,
         removeAttribute: key => delete form[key],
-        querySelectorAll: () => [],
+        querySelectorAll: selector => selector === 'fieldset[data-show-if]' ? groups : [],
         querySelector: selector => selector === '.buttons_footer output' ? state.status : null,
-        dispatchEvent: event => state.event = event,
+        dispatchEvent(event) { state.event = event; handlers[event.type]?.(); },
     };
+    vm.runInNewContext(conditions, {
+        document: {forms: [form]},
+        MutationObserver: class { observe() {} },
+        queueMicrotask,
+    });
     vm.runInNewContext(source, {
         document: {
             querySelectorAll: () => [form],
@@ -32,7 +39,8 @@ function fixture(fetch) {
         },
         FormData: class {
             constructor(form) {
-                return form.elements.map(input => [input.name, input.value]);
+                return form.elements.filter(input => input.name && !input.matches(':disabled')
+                    && (input.type !== 'checkbox' || input.checked)).map(input => [input.name, input.value]);
             }
         },
         history: { replaceState: (data, title, url) => state.changes.push(url) },
@@ -42,16 +50,31 @@ function fixture(fetch) {
         },
         fetch,
     });
-    state.add = (name, value) => {
+    state.group = (showIf, expected, mode = 'hide', parent) => {
+        const group = {dataset: {showIf, expected, mode}, parent};
+        groups.push(group);
+        form.elements.push(group);
+        return group;
+    };
+    state.add = (name, value, parent) => {
         const input = {
-            name, value,
+            name, value, parent,
+            matches(selector) {
+                assert.equal(selector, ':disabled');
+                for (let node = this; node; node = node.parent) if (node.disabled) return true;
+                return false;
+            },
             classList: { add: cls => input.highlight = cls },
             after: hint => input.hint = hint.textContent,
         };
         form.elements.push(input);
         return input;
     };
-    state.submit = () => submit({ preventDefault() {} });
+    state.change = handlers.change;
+    state.submit = () => {
+        handlers.submit();
+        return submit({ preventDefault() {} });
+    };
     return state;
 }
 
@@ -103,17 +126,69 @@ test('a validation error keeps the original keys, values and address', async () 
     assert.deepEqual(page.changes, []);
 });
 
-test('only nullable controls send null when cleared and keep selected IDs on resubmit', async () => {
+test('the server receives the actual empty values and selected IDs on resubmit', async () => {
     const records = [];
     const page = fixture(async (_, request) => {
         records.push(JSON.parse(request.body).data.products[23]);
         return { ok: true, json: async () => ({ success: true, ids: {} }) };
     });
     const select = page.add('data[products][23][category_id]', '7');
-    select.hasAttribute = name => name === 'data-empty-null';
     page.add('data[products][23][text]', '');
     await page.submit();
     select.value = '';
     await page.submit();
-    assert.deepEqual(records, [{ category_id: '7', text: '' }, { category_id: null, text: '' }]);
+    assert.deepEqual(records, [{ category_id: '7', text: '' }, { category_id: '', text: '' }]);
+});
+
+test('show_if hides visually by default and omits only inactive branches, including duplicate names', async () => {
+    const requests = [];
+    const page = fixture(async (_, request) => {
+        requests.push(JSON.parse(request.body).data);
+        return {ok: true, json: async () => ({success: true, ids: {new_product: 23}})};
+    });
+    const field = key => 'data[products][new_product][' + key + ']';
+    const mode = page.add(field('layout'), 'html');
+    const html = page.group(mode.name, 'html', 'omit');
+    const link = page.group(mode.name, 'link', 'omit');
+    const visual = page.group(mode.name, 'link');
+    const first = page.add(field('body'), 'HTML value', html);
+    const second = page.add(field('body'), 'Link value', link);
+    page.add(field('color'), 'blue', visual);
+    const nested = page.group(mode.name, 'html', 'omit', link);
+    page.add(field('nested'), 'excluded with parent', nested);
+    const other = page.add('data[products][90][layout]', 'link');
+    page.add('data[products][90][body]', 'different row', page.group(other.name, 'link', 'omit'));
+    page.change();
+    assert.ok(!html.hidden && link.hidden && link.disabled && visual.hidden && !visual.disabled);
+    await page.submit();
+    assert.deepEqual(requests[0].products.new_product, {layout: 'html', body: 'HTML value', color: 'blue'});
+    assert.equal(requests[0].products[90].body, 'different row');
+    assert.equal(link.dataset.showIf, 'data[products][23][layout]');
+    mode.value = 'link';
+    await page.submit(); // re-evaluate even without a change event
+    assert.deepEqual(requests[1].products[23], {layout: 'link', body: 'Link value', color: 'blue'});
+    assert.ok(html.disabled && !link.disabled && nested.disabled);
+    assert.equal(first.value, 'HTML value');
+    assert.equal(second.value, 'Link value');
+});
+
+test('show_if uses the checked checkbox over its hidden zero, preserves disabled inputs and points errors at the live branch', async () => {
+    const page = fixture(async () => ({ok: false, json: async () => ({errors: {products: {1: {body: 'required'}}}})}));
+    const flag = 'data[products][1][active]';
+    page.add(flag, '0').type = 'hidden';
+    const checkbox = page.add(flag, '1');
+    checkbox.type = 'checkbox';
+    const no = page.group(flag, '0', 'omit'), yes = page.group(flag, '1', 'omit');
+    const inactive = page.add('data[products][1][body]', 'A', no);
+    const active = page.add('data[products][1][body]', 'B', yes);
+    const locked = page.add('data[products][1][locked]', 'C', yes);
+    locked.disabled = true;
+    page.change();
+    assert.ok(!no.hidden && yes.disabled);
+    checkbox.checked = true;
+    page.change();
+    assert.ok(no.disabled && !yes.hidden && !yes.disabled && locked.disabled);
+    await page.submit();
+    assert.equal(active.hint, 'required');
+    assert.equal(inactive.hint, undefined);
 });

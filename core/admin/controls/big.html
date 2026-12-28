@@ -1,7 +1,8 @@
 <label class="mb-3 row">
     <span class="col-sm-2 col-form-label text-end">{$title|h}</span>
     <span class="col-sm-7">
-        <textarea class="form-control" rows="5" name="{$name|h}">{$value|h}</textarea>
+        <?php $rows ??= 5; ?>
+        <textarea class="form-control" rows="{$rows|h}"<?php if (($mode ?? 'plain') !== 'plain'): ?> data-mode="{$mode|h}"<?php endif; ?> name="{$name|h}">{$value|h}</textarea>
         <?php if ($comment !== ''): ?>
             <small class="form-text">{$comment|h}</small>
         <?php endif; ?>

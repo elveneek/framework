@@ -244,12 +244,12 @@ it('uses the same metadata contract from PHP and preserves literal strings in co
     expect($html)->toContain('&lt;Choose&gt;', '<option value="4" selected>Name</option>');
 
     $line = <<<'FIELDS'
-price "Цена" cost usd "per item" precision=2 prompt="0" text="$value {name} | x=y" empty="" | Note
+price cost "Цена" usd "per item" precision: 2 prompt: "0" text: "$value {name} | x=y" empty: ""
 FIELDS;
     $php = (new \Elveneek\FieldsCompiler())('', $line);
     expect($php)->toContain(var_export([
-        ['price', 'cost', 'Цена', 'Note', [
-            'usd', 'per item', 'precision' => '2', 'prompt' => '0', 'text' => '$value {name} | x=y', 'empty' => '',
+        1 => ['price', [
+            'cost', 'Цена', 'usd', 'per item', 'precision' => '2', 'prompt' => '0', 'text' => '$value {name} | x=y', 'empty' => '',
         ]],
     ], true));
 });
@@ -283,16 +283,96 @@ it('reports malformed declarations while compiling the template', function (stri
     ['</fields>', 'Unpaired directive'],
     ['<fields $item->get()>small title</fields>', 'Expected a variable'],
     ['<fields $item()></fields>', 'Expected a variable'],
-    ["<fields>\nsmall title\nbroken\n</fields>", 'Invalid <fields> line 3'],
+    ["<fields>\nsmall title\nbroken \"oops\n</fields>", 'Invalid <fields> line 3'],
     ['<fields>../small title</fields>', 'Invalid <fields> line'],
-    ['<fields>small title[0]</fields>', 'Invalid <fields> line'],
     ['<fields>choice "Unclosed field options</fields>', 'Invalid <fields> line'],
-    ['<fields>choice "Title" bad[0] options</fields>', 'Invalid <fields> line'],
-    ['<fields>choice "Title" id options key="unclosed</fields>', 'Invalid <fields> line'],
-    ['<fields>choice "Title" id options key=</fields>', 'Invalid <fields> line'],
-    ['<fields>choice "Title" id options key=a key=b</fields>', 'Duplicate argument'],
+    ['<fields>choice id "Title"bad options</fields>', 'Invalid <fields> line'],
+    ['<fields>choice id "Title" options key: "unclosed</fields>', 'Invalid <fields> line'],
+    ['<fields>choice id "Title" options key:</fields>', 'missing value'],
+    ['<fields>choice id "Title" key: other: 1</fields>', 'missing value'],
+    ['<fields>choice id "Title" key: value more</fields>', 'positional argument after named'],
+    ['<fields>choice id "Title" key: a key: b</fields>', 'Duplicate argument'],
     ['<fields><fields>small title</fields></fields>', 'Invalid <fields> line'],
 ]);
+
+it('distinguishes a quoted currency: from an argument name and exposes all original words to HTML', function () {
+    $form = new Form([], 'filters');
+    $raw = json_decode(View::partial('/arguments', compact('form')), true, flags: JSON_THROW_ON_ERROR);
+    expect($raw)->toBe([
+        'probe', 'image', 'currency:', null, 'Х: фото', 'currency:', 'currency:',
+        ['Путь к фото', 'currency:', 12, 'filters[image]', 'currency:'],
+        [
+            'probe', 'image', 'Путь к фото', 'currency:', 'x = y', 'A "B" \z', '', 'две  строки', 'A|B',
+            'currency' => 'руб.', 'value' => 'Х: фото', 'extra' => 'currency:', 'size' => '12',
+        ],
+    ]);
+});
+
+it('keeps the 300th positional argument and never invents named values when the record supplies defaults', function () {
+    $form = new Form(['title' => 'From record']);
+    $args = ['title', 'Caption', 'Third', '10', ...range(5, 300), 'extra' => 'other'];
+    $html = $form->fields([['probe', $args]]);
+    $result = json_decode($html, true, flags: JSON_THROW_ON_ERROR);
+    expect($result[2])->toBe('Third')->and($result[3])->toBe(300)
+        ->and($result[5])->toBe('other')->and($result[8])->not->toHaveKey('value');
+    $next = json_decode($form->fields([['probe', ['title', 'Next']]]), true, flags: JSON_THROW_ON_ERROR);
+    expect($next[7])->toBe(['Next', 'default', 5, 'title', null])
+        ->and($next[8])->toBe(['probe', 'title', 'Next']);
+});
+
+it('resolves related tables consistently with saving and only applies overrides for the owning table', function () {
+    $form = Form::record('photos', 42);
+    expect($form->relatedTable('category_id'))->toBe('categories')
+        ->and($form->relatedTable('product_id'))->toBe('products')
+        ->and($form->relatedTable('title'))->toBeNull();
+    $app = new class extends ElveneekCore {
+        public function __construct() {}
+    };
+    ElveneekCore::$instance = $app;
+    $app->adminRelations['photos.product_id'] = 'catalog_products';
+    expect($form->relatedTable('product_id'))->toBe('catalog_products')
+        ->and(Form::record('orders', 42)->relatedTable('product_id'))->toBe('products');
+});
+
+it('renders variadic options, escapes attributes and scopes nested conditions to the current record', function () {
+    $form = Form::record('products', 'new_a', ['layout' => 0, 'body' => '<a>']);
+    $html = View::partial('/branch', compact('form'));
+    expect($html)->toContain(
+        'Изображение и HTML', 'name="data[products][new_a][layout]"',
+        '<option value="">Выбор</option>', '<option value="html">HTML</option>',
+        '<option value="image_link">Картинка со ссылкой</option>', '<option value="SVG">SVG</option>',
+        '<option value="0" selected>Нет</option>', '<option value="x&lt;y">A &amp; B</option>',
+        '<option value="more">Скобки (в тексте)</option>', 'Выберите формат',
+        'data-show-if="data[products][new_a][layout]" data-expected="html" data-mode="omit" hidden disabled',
+        'data-expected="image_link" data-mode="omit" hidden disabled',
+        'data-show-if="data[products][new_a][advanced]" data-expected="1" data-mode="hide" hidden>',
+        'rows="8" data-mode="html"', 'placeholder="https://example.org/?a=1&amp;b=2"',
+    )->and(substr_count($html, '</fieldset>'))->toBe(3)
+        ->and(substr_count($html, 'name="data[products][new_a][body]"'))->toBe(2)
+        ->and(substr_count($html, '<option '))->toBe(7);
+    $changed = View::partial('/branch', ['form' => Form::record('photos', 25, ['layout' => 'image_link'])]);
+    expect($changed)->toContain('<option value="image_link" selected>', 'data[photos][25][layout]')
+        ->not->toContain('[new_a]', 'value="0" selected');
+});
+
+it('supports hundreds of select options and excludes named overrides from the choices', function () {
+    $args = ['status', 'Status'];
+    foreach (range(1, 350) as $i) $args[] = "Label $i(id_$i)";
+    $html = (new Form())->fields([['select', $args + ['value' => 'id_300', 'name' => 'custom', 'other' => 'x']]]);
+    expect(substr_count($html, '<option '))->toBe(350)
+        ->and($html)->toContain('name="custom"', '<option value="id_300" selected>Label 300</option>', 'Label 350')
+        ->and(substr_count($html, ' selected'))->toBe(1);
+});
+
+it('validates fields and native parameters at render time and names the offending line', function () {
+    $form = new Form();
+    expect(fn () => $form->fields([3 => ['small', ['image path', 'name']]]))
+        ->toThrow(InvalidArgumentException::class, 'line 3 (small)')
+        ->and(fn () => $form->fields([4 => ['probe', ['title']]]))
+        ->toThrow(InvalidArgumentException::class, 'line 4 (probe)')
+        ->and(fn () => $form->fields([['show_if', ['flag', '1', 'delete_forever']]]))
+        ->toThrow(InvalidArgumentException::class, 'hide or omit');
+});
 
 it('reports unknown controls and rejects path traversal through the PHP API', function () {
     $form = new Form();

@@ -58,7 +58,7 @@ final class RecordPlan
         foreach ($rows as $index => $row) {
             foreach ($row['references'] as $field => $target) {
                 $table = $row['table'];
-                $expected = $relations["$table.$field"] ?? ActiveRecord::one_to_plural(substr($field, 0, -3));
+                $expected = self::relatedTable($table, $field, $relations);
                 if (($targets[$target] ?? null) !== $expected) {
                     throw InvalidRecords::field($table, $row['key'], $field, "Нет записи $expected с таким временным ключом.");
                 }
@@ -92,5 +92,11 @@ final class RecordPlan
             throw new InvalidRecords($errors);
         }
         return $ordered;
+    }
+
+    public static function relatedTable(?string $table, string $field, array $relations = []): ?string
+    {
+        return $relations["$table.$field"] ?? (str_ends_with($field, '_id')
+            ? ActiveRecord::one_to_plural(substr($field, 0, -3)) : null);
     }
 }

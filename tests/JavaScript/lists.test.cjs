@@ -45,7 +45,7 @@ function fixture() {
         },
     });
     function field(key, value, type = 'text') {
-        const input = {name: 'data[photos][3][' + key + ']', type, value, hasAttribute: () => key === 'price'};
+        const input = {name: 'data[photos][3][' + key + ']', type, value, matches: () => false};
         fields.push(input);
         return input;
     }
@@ -58,7 +58,7 @@ function fixture() {
     return {field, edit, order, cancel, commit, down, calls, status, rows: () => rows};
 }
 
-test('editing sends only changed cells and handles nullable input and both checkbox values', async () => {
+test('editing sends only changed cells and preserves empty strings and both checkbox values', async () => {
     const f = fixture();
     f.field('title', 'Same');
     const price = f.field('price', '240');
@@ -72,7 +72,7 @@ test('editing sends only changed cells and handles nullable input and both check
     published.checked = true;
     visible.checked = false;
     await f.commit.click();
-    assert.deepEqual(f.calls, [['/admin/save', {data: {photos: {3: {price: null, published: '1', visible: '0'}}}}]]);
+    assert.deepEqual(f.calls, [['/admin/save', {data: {photos: {3: {price: '', published: '1', visible: '0'}}}}]]);
 });
 
 test('cancel restores the original values and an unchanged page never posts', async () => {

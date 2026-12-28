@@ -51,6 +51,8 @@ it('resolves sibling templates from the registration file independently of cwd a
     View::setTemplateRoot(dirname(__DIR__) . '/fixtures/forms/plugins/fancy/templates');
     expect(Controls::render('small', ['name' => 'q', 'title' => 'Search', 'value' => 'A & B']))
         ->toContain('Search', 'type="text"', 'name="q" value="A &amp; B"')
+        ->and(Controls::render('small', ['q', 'Search', 'Hint', 'value' => 'A & B']))
+        ->toContain('Search', 'Hint', 'name="q" value="A &amp; B"')
         ->and(Controls::render('date', ['name' => 'since']))
         ->toContain('type="date"', 'name="since" value=""');
 });

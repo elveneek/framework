@@ -1,10 +1,18 @@
 <?php
 
 use Elveneek\Controls;
+use Elveneek\BigControl;
+use Elveneek\MarkupControl;
+use Elveneek\SelectControl;
+use Elveneek\ShowIfControl;
 use Elveneek\SimpleControl;
 
 Controls::add('small', SimpleControl::class, 'small.html');
-Controls::add('big', SimpleControl::class, 'big.html');
+Controls::add('big', BigControl::class, 'big.html');
+Controls::add('select', SelectControl::class, 'select.html');
+Controls::add('show_if', ShowIfControl::class, 'show_if.html');
+Controls::add('end', MarkupControl::class, 'end.html');
+Controls::add('legend', MarkupControl::class, 'legend.html');
 Controls::add('checkbox', SimpleControl::class, 'checkbox.html');
 Controls::add('date', SimpleControl::class, 'date.html');
 Controls::add('text', SimpleControl::class, 'text.html');

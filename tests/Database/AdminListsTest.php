@@ -255,7 +255,7 @@ it('round trips the filter, order and page from a named list through edit and ad
         ->not->toContain('Deer')
         ->and((string) $send('/admin/cards/edit/6' . $context)->getBody())->toContain(h($url), '[title]" value="Bee"')
         ->and((string) $send('/admin/cards/edit/add' . $context)->getBody())->toContain(h($url), '[city_id]" value="2"', '[title]" value=""')
-        ->and((string) $send('/admin/cards/edit/add?parent_id=null')->getBody())->toContain('[parent_id]" value="" data-empty-null')
+        ->and((string) $send('/admin/cards/edit/add?parent_id=null')->getBody())->toContain('[parent_id]" value=""')
         ->and($send('/admin/cards/edit/add?parent_id[]=3')->getStatusCode())->toBe(400);
 });
 
@@ -361,6 +361,27 @@ it('allows authenticated CRUD without field lists while preserving explicit rest
     $this->admin->adminWriteFields = [];
     expect($send('/admin/delete', $delete)->getStatusCode())->toBe(200)
         ->and($send('/admin/notes/edit/' . $id)->getStatusCode())->toBe(404);
+});
+
+it('normalizes empty numbers, links and dates before validation without converting text or zero', function () {
+    $this->db->exec('CREATE TABLE offers (id INTEGER PRIMARY KEY, title TEXT, price DECIMAL(12,2), sale_date DATE, category_id INTEGER, required INT NOT NULL)');
+    $this->db->exec("INSERT INTO offers VALUES (1, 'Name', 12, '2026-01-02', 3, 10)");
+    $seen = [];
+    $this->admin->validateAdminRecord = static function ($table, $key, $fields) use (&$seen) {
+        $seen = $fields;
+        return [];
+    };
+    $send = $this->request;
+    $record = ['title' => '', 'price' => '', 'sale_date' => '', 'category_id' => '', 'required' => '0'];
+    $saved = $send('/admin/save', ['data' => ['offers' => [1 => $record]]]);
+    expect($saved->getStatusCode())->toBe(200)
+        ->and($seen)->toBe(['title' => '', 'price' => null, 'sale_date' => null, 'category_id' => null, 'required' => '0'])
+        ->and($this->db->query('SELECT * FROM offers')->fetch(PDO::FETCH_ASSOC))
+        ->toBe(['id' => 1, 'title' => '', 'price' => null, 'sale_date' => null, 'category_id' => null, 'required' => 0]);
+    $bad = $send('/admin/save', ['data' => ['offers' => [1 => ['required' => '', 'title' => 'not saved']]]]);
+    expect($bad->getStatusCode())->toBe(422)
+        ->and(json_decode((string) $bad->getBody(), true)['errors']['offers'][1])->toHaveKey('required')
+        ->and($this->db->query('SELECT title FROM offers')->fetchColumn())->toBe('');
 });
 
 it('releases the session cursor so another worker can revoke access between token requests', function () {

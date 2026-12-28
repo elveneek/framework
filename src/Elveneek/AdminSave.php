@@ -39,7 +39,8 @@ final class AdminSave
                 $ranks = ListOrder::save($payload['order'], $request);
                 return self::json(200, ['success' => true, 'ranks' => $ranks]);
             }
-            $ids = self::call($payload['data'], $app->adminWriteFields, $app->adminRelations, $app->validateAdminRecord);
+            $data = AdminInput::normalize($payload['data'], $app->adminWriteFields);
+            $ids = self::call($data, $app->adminWriteFields, $app->adminRelations, $app->validateAdminRecord);
             return self::json(200, ['success' => true, 'ids' => (object) $ids]);
         } catch (InvalidListQuery|ListNotFound $error) {
             return self::failure(409, 'Порядок записей недоступен или изменился. Обновите страницу.');

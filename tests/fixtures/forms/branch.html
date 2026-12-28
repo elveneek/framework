@@ -1,0 +1,13 @@
+<fields>
+    legend "Изображение и HTML"
+    select layout "Тип" "HTML(html)" "Картинка со ссылкой(image_link)" SVG "Нет(0)" "A & B(x<y)" "Скобки (в тексте)(more)" placeholder: "Выбор" comment: "Выберите формат"
+    show_if layout html omit
+        big body "Разметка" html rows: 8
+        show_if advanced
+            small css "Стиль"
+        end
+    end
+    show_if layout image_link mode: omit
+        small body "Ссылка" "Адрес" placeholder: "https://example.org/?a=1&b=2"
+    end
+</fields>

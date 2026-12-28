@@ -1,12 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Elveneek;
 
 use InvalidArgumentException;
 
 final class FieldsCompiler
 {
-    private const QUOTED = '"((?:[^"\\\\]++|\\\\.)*)"';
+    /** Tokens are literal strings. Only an unquoted, standalone identifier ending in ':' is a key. */
+    private const TOKEN = '~\G\h*(?:"((?:[^"\\\\]++|\\\\.)*)"|([^\s"]+))(?=\h|$)~D';
 
     public function __invoke(string $argument, string $body): string
     {
@@ -17,54 +20,55 @@ final class FieldsCompiler
         $fields = [];
         foreach (explode("\n", $body) as $index => $line) {
             $line = trim($line);
-            if ($line === '') {
-                continue;
+            if ($line !== '') {
+                $fields[$index + 1] = self::parse($line, $index + 1);
             }
-
-            if (preg_match('~^([a-zA-Z_][\w-]*)\h+' . self::QUOTED . '\h+([a-zA-Z_]\w*)(?=\h|\||$)~D', $line, $parts)) {
-                [$comment, $meta] = self::arguments(substr($line, strlen($parts[0])), $index + 1);
-                $fields[] = [$parts[1], $parts[3], self::unescape($parts[2]), $comment, $meta];
-                continue;
-            }
-
-            // In field-first declarations the entire unquoted label is literal text.
-            [$label, $comment] = array_pad(explode('|', $line, 2), 2, '');
-            if (!preg_match('~^([a-zA-Z_][\w-]*)\h+([a-zA-Z_]\w*)(?:\h+(.+))?$~D', trim($label), $parts)) {
-                throw new InvalidArgumentException('Invalid <fields> line ' . ($index + 1) . ": $line");
-            }
-            $fields[] = [$parts[1], $parts[2], $parts[3] ?? $parts[2], trim($comment)];
         }
 
         $source = $argument === '' ? '$form ?? []' : $argument . ' ?? null';
         return '<?= \Elveneek\Form::from(' . $source . ')->fields(' . var_export($fields, true) . ') ?>';
     }
 
-    /** Positional and key=value arguments are strings, never PHP expressions. */
-    private static function arguments(string $tail, int $line): array
+    private static function parse(string $line, int $number): array
     {
-        $pattern = '~^(?:([a-zA-Z_][\w-]*)=)?(?:' . self::QUOTED . '|([^\s"|=]+))(?=\h|\||$)~D';
-        $meta = [];
-        $tail = ltrim($tail);
-        while ($tail !== '' && $tail[0] !== '|') {
-            if (!preg_match($pattern, $tail, $parts, PREG_UNMATCHED_AS_NULL)) {
-                throw new InvalidArgumentException("Invalid <fields> line $line: $tail");
-            }
-            $key = $parts[1];
-            $value = $parts[2] === null ? $parts[3] : self::unescape($parts[2]);
-            if ($key === null) {
-                $meta[] = $value;
-            } elseif (isset($meta[$key])) {
-                throw new InvalidArgumentException("Duplicate argument '$key' in <fields> line $line");
-            } else {
-                $meta[$key] = $value;
-            }
-            $tail = ltrim(substr($tail, strlen($parts[0])));
+        $error = "Invalid <fields> line $number";
+        if (!preg_match('~^[a-zA-Z_][\w-]*(?=\h|$)~D', $line, $control)) {
+            throw new InvalidArgumentException("$error: $line");
         }
-        return [trim(substr($tail, 1)), $meta];
-    }
+        $offset = strlen($control[0]);
+        $args = [];
+        $named = false;
+        $key = null;
+        while ($offset < strlen($line)) {
+            if (!preg_match(self::TOKEN, $line, $token, PREG_UNMATCHED_AS_NULL, $offset)) {
+                throw new InvalidArgumentException("$error: " . substr($line, $offset));
+            }
+            $offset += strlen($token[0]);
+            if ($token[2] !== null && preg_match('~^([a-zA-Z_]\w*):$~D', $token[2], $match)) {
+                if ($key !== null) {
+                    throw new InvalidArgumentException("$error: missing value for '$key'");
+                }
+                $key = $match[1];
+                if (array_key_exists($key, $args)) {
+                    throw new InvalidArgumentException("Duplicate argument '$key' in <fields> line $number");
+                }
+                $named = true;
+                continue;
+            }
 
-    private static function unescape(string $text): string
-    {
-        return strtr($text, ['\\"' => '"', '\\\\' => '\\']);
+            $value = $token[2] ?? strtr($token[1], ['\\"' => '"', '\\\\' => '\\']);
+            if ($key !== null) {
+                $args[$key] = $value;
+                $key = null;
+            } elseif ($named) {
+                throw new InvalidArgumentException("$error: positional argument after named arguments");
+            } else {
+                $args[] = $value;
+            }
+        }
+        if ($key !== null) {
+            throw new InvalidArgumentException("$error: missing value for '$key'");
+        }
+        return [$control[0], $args];
     }
 }

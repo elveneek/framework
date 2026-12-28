@@ -8,6 +8,11 @@ use View;
 
 class SimpleControl implements Control
 {
+    public function fieldArguments(string $field, ?string $title = null, string $comment = ''): array
+    {
+        return ['field' => $field, 'title' => $title ?? $field, 'comment' => $comment];
+    }
+
     public function prepareData(array $input): array
     {
         $field = $input['field'] ?? $input['name'] ?? '';

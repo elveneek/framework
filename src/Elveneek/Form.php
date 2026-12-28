@@ -8,13 +8,13 @@ use View;
 /** Renders controls only. The caller owns the form element and submission. */
 final readonly class Form
 {
-    public function __construct(public array|object $record = [], public string $prefix = '')
+    public function __construct(public array|object $record = [], public string $prefix = '', public ?string $table = null)
     {
     }
 
     public static function record(string $table, int|string $id, array|object $record = []): self
     {
-        return new self($record, "data[$table][$id]");
+        return new self($record, "data[$table][$id]", $table);
     }
 
     public static function from(mixed $source): self
@@ -44,8 +44,12 @@ final readonly class Form
     public function fields(array $definitions): string
     {
         $html = '';
-        foreach ($definitions as $definition) {
-            $html .= $this->field(...$definition);
+        foreach ($definitions as $line => [$control, $arguments]) {
+            try {
+                $html .= Controls::render($control, $arguments, $this);
+            } catch (InvalidArgumentException|\TypeError $e) {
+                throw new InvalidArgumentException("Invalid <fields> line $line ($control): " . $e->getMessage(), 0, $e);
+            }
         }
         return $html;
     }
@@ -65,26 +69,26 @@ final readonly class Form
                 'DATE' => 'date',
                 default => 'small',
             };
-            $emptyNull = !in_array('not_null', $flags, true) && (str_ends_with($name, '_id')
-                || in_array($column['native_type'] ?? '', ['DATE', 'DATETIME', 'TIMESTAMP', 'LONG', 'LONGLONG', 'SHORT', 'NEWDECIMAL', 'FLOAT', 'DOUBLE'], true));
-            $html .= $this->field($control, $name, meta: ['emptyNull' => $emptyNull]);
+            $html .= $this->field($control, $name);
         }
         return $html;
     }
 
     public function field(string $control, string $field, ?string $title = null, string $comment = '', array $meta = []): string
     {
-        // Named arguments override display defaults, never the source of the field.
-        $named = array_filter($meta, 'is_string', ARRAY_FILTER_USE_KEY);
-        return Controls::render($control, [
-            'form' => $this,
-            'record' => $this->record,
-            'field' => $field,
-            'meta' => $meta,
-        ] + $named + [
-            'title' => $title ?? $field,
-            'comment' => $comment,
-            'name' => $this->prefix === '' ? $field : $this->prefix . "[$field]",
-        ]);
+        if ($comment !== '') {
+            $meta['comment'] ??= $comment;
+        }
+        return Controls::render($control, [$field, $title ?? $field, ...$meta], $this);
+    }
+
+    public function name(string $field): string
+    {
+        return $this->prefix === '' ? $field : $this->prefix . "[$field]";
+    }
+
+    public function relatedTable(string $field): ?string
+    {
+        return RecordPlan::relatedTable($this->table, $field, \ElveneekCore::$instance->adminRelations ?? []);
     }
 }

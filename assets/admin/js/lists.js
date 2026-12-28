@@ -24,9 +24,8 @@
         function values() {
             const result = new Map();
             for (const input of inputs.keys()) {
-                if (input.disabled || (input.type === 'checkbox' && !input.checked)) continue;
-                const nullable = input.value === '' && input.hasAttribute('data-empty-null');
-                result.set(input.name, nullable ? null : input.value);
+                if (input.matches(':disabled') || (input.type === 'checkbox' && !input.checked)) continue;
+                result.set(input.name, input.value);
             }
             return result;
         }

@@ -1,0 +1,16 @@
+<label class="mb-3 row">
+    <span class="col-sm-2 col-form-label text-end">{$title|h}</span>
+    <span class="col-sm-7">
+        <select class="form-select" name="{$name|h}">
+            <?php if (isset($placeholder)): ?>
+                <option value="">{$placeholder|h}</option>
+            <?php endif; ?>
+            <?php foreach ($options as $option): ?>
+                <option value="{$option.value|h}"<?= $value !== null && (string) $value === $option['value'] ? ' selected' : '' ?>>{$option.label|h}</option>
+            <?php endforeach; ?>
+        </select>
+        <?php if ($comment !== ''): ?>
+            <small class="form-text">{$comment|h}</small>
+        <?php endif; ?>
+    </span>
+</label>

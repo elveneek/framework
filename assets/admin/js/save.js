@@ -10,14 +10,17 @@
             data[table] ??= Object.create(null);
             data[table][key] ??= Object.create(null);
             // A checked checkbox follows its hidden "0" input.
-            const emptyAsNull = value === '' && form.elements.namedItem(name)?.hasAttribute?.('data-empty-null');
-            data[table][key][field] = emptyAsNull ? null : value;
+            data[table][key][field] = value;
         }
         return data;
     }
 
     function bindIds(form, ids) {
         for (const input of Array.from(form.elements)) {
+            const watch = fieldName.exec(input.dataset?.showIf ?? '');
+            if (watch && Object.hasOwn(ids, watch[2])) {
+                input.dataset.showIf = 'data[' + watch[1] + '][' + ids[watch[2]] + '][' + watch[3] + ']';
+            }
             const parts = fieldName.exec(input.name);
             if (!parts) continue;
             const [, table, key, field] = parts;
@@ -48,7 +51,8 @@
                 for (const [field, message] of Object.entries(fields)) {
                     messages.push(message);
                     const name = 'data[' + table + '][' + key + '][' + field + ']';
-                    const input = Array.from(form.elements).find(el => el.name === name && el.type !== 'hidden');
+                    const input = Array.from(form.elements).find(el =>
+                        el.name === name && el.type !== 'hidden' && !el.matches(':disabled'));
                     if (!input) continue;
                     input.classList.add('is-invalid');
                     const hint = document.createElement('span');
