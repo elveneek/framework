@@ -390,13 +390,50 @@ it('passes form context to the handler and cleans up errors from preparation', f
         ->toBe('title/filters[title]/A &amp; B/Title/Hint');
 });
 
+it('renders upload controls as editable paths and keeps binary pickers out of the save payload', function () {
+    $form = Form::record('products', 'new_p', ['cover' => 'a"b']);
+    $html = View::partial('/upload', compact('form'));
+    expect($html)->toContain('data-upload="image" data-folder="products/main"', 'Для каталога',
+        'name="data[products][new_p][cover]" value="a&quot;b"', 'data-upload="file" data-folder="docs"',
+        'name="extra[manual]" value="/storage/a.pdf"', 'role="alert"', 'data-browse')
+        ->not->toContain('<img', ' multiple')
+        ->and(substr_count($html, 'type="file"'))->toBe(2)
+        ->and($html)->not->toMatch('/<input type="file"[^>]+name=/');
+});
+
+function checkUploadAccess(ElveneekCore $app): void
+{
+    $guestAuth = $app->adminAuth;
+    $headers = ['X-Elveneek-Upload' => '1'];
+    foreach (['image', 'file'] as $kind) {
+        $uri = '/admin/upload/' . $kind;
+        $guest = $app->dispachAll(new ServerRequest('POST', $uri, $headers));
+        expect($guest->getStatusCode())->toBe(403)
+            ->and(json_decode((string) $guest->getBody(), true)['error'])->toContain('войдите')
+            ->and($app->dispachAll(new ServerRequest('GET', $uri))->getStatusCode())->toBe(404);
+    }
+    $app->adminAuth = new class extends AdminAuth {
+        public function isGuest(): bool { return false; }
+        public function isDeveloper(): bool { return false; }
+    };
+    foreach (['image', 'file'] as $kind) {
+        $post = new ServerRequest('POST', '/admin/upload/' . $kind);
+        $upload = $post->withHeader('X-Elveneek-Upload', '1');
+        expect($app->dispachAll($post)->getStatusCode())->toBe(403)
+            ->and($app->dispachAll($upload->withHeader('Sec-Fetch-Site', 'cross-site'))->getStatusCode())->toBe(403)
+            ->and($app->dispachAll($upload)->getStatusCode())->toBe(400)
+            ->and($app->dispachAll($upload->withUploadedFiles(['file' => []]))->getStatusCode())->toBe(400);
+    }
+    $app->adminAuth = $guestAuth;
+}
+
 function checkAdminAssets(ElveneekCore $app, string $html): void
 {
     preg_match_all('~<(?:link|img|script)\b[^>]*\b(?:href|src)="(?!https?://)([^"]+)"~i', $html, $matches);
     $paths = array_unique($matches[1]);
     $base = '/vendor/elveneek/framework/assets/admin/';
     expect($paths)->toContain($base . 'css/main.css', $base . 'css/bootstrap.min.css',
-        $base . 'icons/content.svg', $base . 'js/save.js', $base . 'js/menu.js', $base . 'css/menu.css');
+        $base . 'icons/content.svg', $base . 'js/save.js', $base . 'js/uploads.js', $base . 'js/menu.js', $base . 'css/menu.css');
 
     foreach ($paths as $path) {
         $response = $app->dispachAll(new ServerRequest('GET', $path));
@@ -427,6 +464,7 @@ it('loads a plugin override at boot and renders the admin form with its local as
     View::$registeredTempates = [];
     View::$compileTemplates = [];
     $app = new FormApp();
+    checkUploadAccess($app);
     $guestAuth = $app->adminAuth;
     expect($app->dispachAll(new ServerRequest('GET', '/admin/products/edit/add'))->getStatusCode())->toBe(303);
     $app->adminAuth = new class extends AdminAuth {

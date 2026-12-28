@@ -2,6 +2,8 @@
 
 use Elveneek\ActiveRecord;
 use Elveneek\AdminSave;
+use Elveneek\AdminUpload;
+use Elveneek\Uploads;
 use Elveneek\DB;
 use Elveneek\Exception\QueryException;
 use Elveneek\InvalidRecords;
@@ -170,6 +172,69 @@ it('rolls a failed batch back to its savepoint and lets the outer transaction co
         ->toBe(['Before batch', 'After batch']);
     foreach (['countries', 'manufacturers', 'photos'] as $table) {
         expect($this->db->query("SELECT COUNT(*) FROM $table")->fetchColumn())->toBe(0);
+    }
+});
+
+it('uploads multiple photos before the product exists, then saves only their paths with the new parent', function () {
+    $this->db->exec("CREATE TABLE admin_sessions (id INTEGER PRIMARY KEY, sid TEXT, is_active INTEGER, login TEXT);
+        INSERT INTO admin_sessions VALUES (1, 'editor-key', 1, 'editor'), (2, 'expired', 0, 'old')");
+    $app = new class extends ElveneekCore {
+        public function __construct()
+        {
+            self::$instance = $this;
+            $this->adminAuth = new AdminAuth();
+            $this->currentIncludedFilename = __FILE__;
+            $this->middlewaresCollection = [new SessionsMiddleware($this), $this];
+            $this->post('/admin/upload/image', AdminUpload::image(...));
+            $this->post('/admin/upload/file', AdminUpload::file(...));
+            $this->post('/admin/save', AdminSave::handle(...));
+        }
+    };
+    $root = sys_get_temp_dir() . '/elve-' . bin2hex(random_bytes(8));
+    Uploads::setDirectory($root);
+    $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAADElEQVQImWNgYGAAAAAEAAGjChXjAAAAAElFTkSuQmCC');
+    $post = static function ($kind, $filename, $bytes, $key = 'editor-key') use ($app) {
+        $file = new Nyholm\Psr7\UploadedFile(Nyholm\Psr7\Stream::create($bytes), strlen($bytes), UPLOAD_ERR_OK, $filename);
+        $request = (new ServerRequest('POST', '/admin/upload/' . $kind, ['X-Elveneek-Upload' => '1']))
+            ->withCookieParams($key ? ['ELVSID' => $key] : [])->withParsedBody(['folder' => 'products'])
+            ->withUploadedFiles(['file' => $file]);
+        $response = $app->dispachAll($request);
+        return [$response->getStatusCode(), json_decode((string) $response->getBody(), true)];
+    };
+    try {
+        $data = ['products' => ['new_p' => ['title' => 'Bike']]];
+        for ($i = 1; $i <= 10; ++$i) {
+            [$code, $result] = $post('image', "photo-$i.png", $png);
+            expect($code)->toBe(200)->and($result)->toBe(['path' => "/storage/products/photo-$i.png"])
+                ->and(file_get_contents("$root/products/photo-$i.png"))->toBe($png);
+            $data['photos']["new_$i"] = ['product_id' => 'new_p', 'sort' => $i, 'image' => $result['path']];
+        }
+        expect($this->db->query('SELECT COUNT(*) FROM products')->fetchColumn())->toBe(0)
+            ->and($this->db->query('SELECT COUNT(*) FROM photos')->fetchColumn())->toBe(0)
+            ->and($post('file', 'guide.txt', 'ok')[0])->toBe(200)
+            ->and($post('image', 'fake.png', 'fake')[0])->toBe(422)
+            ->and($post('file', 'test.php', 'code')[0])->toBe(422)
+            ->and($post('image', 'guest.png', $png, null)[0])->toBe(403)
+            ->and($post('file', 'guest.txt', 'ok', 'expired')[0])->toBe(403)
+            ->and(scandir("$root/products"))->toHaveCount(13);
+
+        $save = (new ServerRequest('POST', '/admin/save', ['Content-Type' => 'application/json'], json_encode(compact('data'))))
+            ->withCookieParams(['ELVSID' => 'editor-key']);
+        $response = $app->dispachAll($save);
+        $ids = json_decode((string) $response->getBody(), true)['ids'];
+        $photos = $this->db->query('SELECT * FROM photos ORDER BY sort')->fetchAll(PDO::FETCH_ASSOC);
+        expect($response->getStatusCode())->toBe(200)->and($ids)->toHaveCount(11)
+            ->and(array_column($photos, 'product_id'))->toBe(array_fill(0, 10, $ids['new_p']))
+            ->and(array_column($photos, 'image'))->toBe(array_column($data['photos'], 'image'));
+    } finally {
+        Uploads::setDirectory(null);
+        if (is_dir("$root/products")) {
+            foreach (glob("$root/products/*") as $path) unlink($path);
+            rmdir("$root/products");
+        }
+        if (is_dir($root)) rmdir($root);
+        ElveneekCore::$instance = false;
+        View::$routesPaths = [];
     }
 });
 

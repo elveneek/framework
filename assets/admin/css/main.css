@@ -11,6 +11,20 @@ body{
 	padding-left: var(--sidebar-width);
 	padding-bottom: var(--footer-height);
 }
+.upload-cell { min-width: 260px; }
+[data-upload] .progress { height: 5px; margin-top: 4px; }
+[data-upload] [role=alert] { font-size: .9rem; }
+[data-upload] [role=alert] span { display: block; margin-bottom: .4rem; overflow-wrap: anywhere; }
+[data-upload-batch], [data-upload] .input-group { border-radius: .4rem; }
+.upload-drag :is([data-upload-batch], [data-upload] .input-group) {
+    outline: 2px dashed #6c98cc;
+    outline-offset: 3px;
+}
+.upload-drag :is([data-upload-batch].upload-target, [data-upload].upload-target .input-group) {
+    outline: 2px solid #1977d2;
+    background-color: #edf6ff;
+}
+.upload-drag [data-upload].upload-target input { background-color: #edf6ff; }
 .caption_header{
 	font-weight: 300;
 	padding-left:30px;

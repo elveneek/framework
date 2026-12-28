@@ -72,6 +72,11 @@
         form.addEventListener('submit', async event => {
             event.preventDefault();
             if (form.hasAttribute('aria-busy')) return;
+            const blocked = globalThis.Uploads?.blocked(form);
+            if (blocked) {
+                status.textContent = blocked;
+                return;
+            }
             const buttons = form.querySelectorAll('button[type="submit"]:enabled');
             form.setAttribute('aria-busy', 'true');
             buttons.forEach(button => button.disabled = true);

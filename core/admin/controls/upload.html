@@ -1,0 +1,21 @@
+<?php $compact ??= false; ?>
+<div class="<?= $compact ? 'upload-cell' : 'mb-3 row' ?>">
+    <?php if (!$compact): ?><span class="col-sm-2 col-form-label text-end">{$title|h}</span><?php endif; ?>
+    <div class="<?= $compact ? '' : 'col-sm-7' ?>" data-upload="{$kind|h}" data-folder="{$folder|h}">
+        <div class="input-group<?= $compact ? ' input-group-sm' : '' ?>">
+            <input type="text" class="form-control" aria-label="{$title|h}" name="{$name|h}" value="{$value|h}" data-path<?php if (isset($placeholder)): ?> placeholder="{$placeholder|h}"<?php endif; ?>>
+            <button type="button" class="btn btn-outline-secondary" data-browse>Обзор…</button>
+        </div>
+        <input type="file" accept="{$accept|h}" hidden>
+        <div data-upload-progress hidden>
+            <small class="form-text" role="status"></small>
+            <div class="progress"><div class="progress-bar"></div></div>
+        </div>
+        <div class="alert alert-danger mt-2 mb-0 py-2" role="alert" hidden>
+            <span></span>
+            <button type="button" data-retry class="btn btn-sm btn-outline-danger">Повторить</button>
+            <button type="button" data-dismiss-upload class="btn btn-sm btn-link">Отмена</button>
+        </div>
+        <?php if ($comment !== ''): ?><small class="form-text">{$comment|h}</small><?php endif; ?>
+    </div>
+</div>

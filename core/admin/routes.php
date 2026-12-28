@@ -3,6 +3,7 @@
 use Elveneek\AdminPages;
 use Elveneek\AdminInspector;
 use Elveneek\AdminSave;
+use Elveneek\AdminUpload;
 use Elveneek\ListQuery;
 use Nyholm\Psr7\Response;
 
@@ -47,5 +48,7 @@ $app->get('/admin/:name/list', AdminPages::index(...));
 $app->get('/admin/:tablename/edit/:id', AdminPages::edit(...));
 $app->get('/admin/:tablename/edit', static fn ($tablename, $request) => AdminPages::edit($tablename, 'add', $request));
 $app->post('/admin/save', AdminSave::handle(...));
+$app->post('/admin/upload/image', AdminUpload::image(...));
+$app->post('/admin/upload/file', AdminUpload::file(...));
 $app->post('/admin/delete', AdminSave::delete(...));
 

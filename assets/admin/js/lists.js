@@ -65,6 +65,7 @@
             });
         }
         cancel?.addEventListener('click', () => {
+            for (const control of list.querySelectorAll('[data-upload]')) globalThis.Uploads?.reset(control);
             body.append(...original);
             for (const [input, value] of inputs) {
                 if (input.type === 'checkbox') input.checked = value;
@@ -123,6 +124,11 @@
         });
 
         commit?.addEventListener('click', async () => {
+            const blocked = globalThis.Uploads?.blocked(list);
+            if (blocked) {
+                status.textContent = blocked;
+                return;
+            }
             commit.disabled = cancel.disabled = true;
             status.textContent = 'Сохранение…';
             try {

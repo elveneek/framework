@@ -16,6 +16,7 @@ foreach ([
     'icons/settings.svg' => 'image/svg+xml',
     'js/jquery.serializeObject.js' => 'text/javascript; charset=utf-8',
     'js/save.js' => 'text/javascript; charset=utf-8',
+    'js/uploads.js' => 'text/javascript; charset=utf-8',
     'js/conditions.js' => 'text/javascript; charset=utf-8',
     'js/inspector.js' => 'text/javascript; charset=utf-8',
     'js/lists.js' => 'text/javascript; charset=utf-8',

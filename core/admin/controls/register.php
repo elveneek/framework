@@ -6,8 +6,11 @@ use Elveneek\MarkupControl;
 use Elveneek\SelectControl;
 use Elveneek\ShowIfControl;
 use Elveneek\SimpleControl;
+use Elveneek\UploadControl;
 
 Controls::add('small', SimpleControl::class, 'small.html');
+Controls::add('image', UploadControl::class, 'upload.html');
+Controls::add('file', UploadControl::class, 'upload.html');
 Controls::add('big', BigControl::class, 'big.html');
 Controls::add('select', SelectControl::class, 'select.html');
 Controls::add('show_if', ShowIfControl::class, 'show_if.html');
